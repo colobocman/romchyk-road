@@ -1,0 +1,570 @@
+(function (root) {
+  'use strict';
+  const core = root.core, audio = root.audio, art = root.art;
+  if (!core || !audio || !art || !root.music) { if (root.fileLost) root.fileLost(); return; }
+
+  const KEY = 'rb_progress', SOUND = 'rb_sound';
+  const PRAISE = ['Молодець!', 'Супер!', 'Чудово!', 'Так тримати!', 'Оце швидкість!'];
+  const THEMES = {
+    meadow: { sky: ['#62b6f7', '#d8f3ff'], hill: ['#a5dd84', '#7cc65a'], top: '#66bb4a', soil: '#9b6b43', sea: '#4fb3e8', line: 'wood', tune: 'mountains', decor: ['🌳', '🌻'] },
+    sunset: { sky: ['#ff9e6d', '#ffe3b3'], hill: ['#d99a78', '#b9735a'], top: '#e0a94e', soil: '#8d4f3a', sea: '#7a6bb5', line: 'rainbow', tune: 'sea', decor: ['🌵', '🪨'] },
+    sea: { sky: ['#38bdf0', '#d6f7ff'], hill: ['#8fd8d2', '#5fbfb8'], top: '#ffe08a', soil: '#e0b060', sea: '#1c8fd0', line: 'wood', tune: 'sea', decor: ['🌴', '🐚'] },
+    winter: { sky: ['#8ec9ee', '#f2fbff'], hill: ['#dcecf7', '#bcd8ea'], top: '#ffffff', soil: '#8fb0cc', sea: '#5b9bc9', line: 'ice', tune: 'mountains', decor: ['🌲', '⛄'] },
+    candy: { sky: ['#ffb3d1', '#fff0c9'], hill: ['#ffd1e3', '#f7a8c9'], top: '#8be0c0', soil: '#c98bd9', sea: '#ff8fb8', line: 'candy', tune: 'city', decor: ['🍭', '🧁'] },
+    night: { sky: ['#1b2450', '#4a5aa0'], hill: ['#2d3a72', '#232d5c'], top: '#5b79c9', soil: '#2b3260', sea: '#19356e', line: 'rainbow', tune: 'city', decor: ['🌲', '🍄'] }
+  };
+  // Де в малюнку середина між колесами й низ колеса; тон двигуна.
+  const FIT = {
+    car: [1, 9], tractor: [6, 3], police: [1, 9, 'race'], truck: [-20, 7, 'fire'], firetruck: [1, 8, 'fire'],
+    bus: [-3, 8, 'fire'], moto: [1, 1, 'moto'], van: [1, 7], scooter: [4, 4, 'moto']
+  };
+
+  const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+  const $ = function (id) { return document.getElementById(id); };
+  art.use(ctx);
+
+  let store = null;
+  try { store = window.localStorage; } catch (e) { /* приватний режим */ }
+  const read = function (k) { try { return store.getItem(k); } catch (e) { return null; } };
+  const write = function (k, val) { try { store.setItem(k, val); } catch (e) { /* без збереження */ } };
+
+  const progress = core.load(read(KEY));
+  let state = 'menu';   // menu, enter, trace, draw, drive, splash, win
+  let t = 0, stateT = 0, idle = 0;
+  let lv = null, world = null, trace = null, theme = THEMES.meadow;
+  let raw = null, finger = null, fails = 0, gate = 0, dotI = 0, countI = 0, praised = false, chime = 0, waited = 0;
+  let bits = [], updateReady = false, view = { s: 1, ox: 0, oy: 0, w: 1000, h: 560 };
+
+  function resize() {
+    const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const s = Math.min(w / core.W, h / core.H);
+    view = { s: s, w: w / s, h: h / s, ox: (w / s - core.W) / 2, oy: (h / s - core.H) * 0.62, k: s * dpr };
+  }
+  // Картка з літерою більша за решту сцени: на вертикальному телефоні вона на всю ширину.
+  function card() { return Math.max(1, Math.min(view.w * 0.92 / 384, view.h * 0.9 / 438)); }
+  const CX = 500, CY = 235;
+  const cardY = function () { return core.H / 2 - (view.oy - (view.h - core.H) / 2); }; // середина екрана
+  function toCard(p) { const k = card(); return [CX + (p[0] - CX) / k, CY + (p[1] - cardY()) / k]; }
+  const toWorld = function (e) { return [e.clientX / view.s - view.ox, e.clientY / view.s - view.oy]; };
+
+  function setState(s) { state = s; stateT = 0; idle = 0; }
+
+  function spark(x, y, n, colors, up) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, v = 60 + Math.random() * 220;
+      bits.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (up || 0), g: 500, life: 0.6 + Math.random() * 0.7, c: colors[i % colors.length], r: 4 + Math.random() * 5 });
+    }
+    if (bits.length > 260) bits.splice(0, bits.length - 260);
+  }
+  const GOLD = ['#ffd000', '#fff3a0', '#ff9500'], PARTY = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#ff8fab'];
+
+  // --- рівень ---
+  function openLevel() {
+    if (updateReady) { location.reload(); return; }
+    lv = core.makeLevel(progress.level, progress.letter);
+    theme = THEMES[lv.theme];
+    world = core.createWorld(lv);
+    world.onStar = function (s) {
+      spark(s.x, s.y, 12, GOLD);
+      audio.star(lv.stars.filter(function (q) { return q.got; }).length);
+    };
+    trace = lv.letter ? core.createTrace(lv.letter) : null;
+    raw = null; finger = null; fails = 0; dotI = 0; bits = []; gate = 0;
+    $('next').hidden = true;
+    buttons();
+    audio.playMusic(theme.tune);
+    audio.startEngine(engineKind());
+    audio.engine(0.5);
+    audio.speak(lv.car.label);
+    setState('enter');
+  }
+  function engineKind() { return lv.car.id === 'tractor' ? 'tractor' : FIT[lv.car.id][2]; }
+
+  function afterEnter() {
+    audio.engine(0);
+    if (trace && !trace.done) { setState('trace'); audio.speak('Це буква ' + lv.letter + '!', true); }
+    else setState('draw');
+  }
+
+  function buttons() {
+    const on = state === 'draw' && world.strokes.length > 0;
+    $('go').hidden = !on;
+    $('wipe').hidden = !(on && lv.kind !== 'dots');
+  }
+
+  function build() {
+    world.clear();
+    lv.paths.forEach(function (p) { world.addStroke(p); });
+  }
+
+  function go() {
+    if (state !== 'draw') return;
+    if (fails >= 4) build(); // каракулі поверх готового мосту вже не заважають
+    world.go();
+    setState('drive');
+    buttons();
+    audio.speak('Руш!');
+    audio.sfx('honk');
+  }
+
+  function failed(why) {
+    fails++;
+    setState('splash');
+    audio.engine(0);
+    if (why === 'fall') {
+      audio.sfx('crash');
+      spark(world.x(), core.WATER, 34, ['#ffffff', theme.sea, '#d8f3ff'], 260);
+    }
+    audio.speak(fails % 2 ? 'Ой, спробуй ще!' : 'Майже! Спробуй ще раз!');
+  }
+
+  function won() {
+    setState('win');
+    countI = 0; praised = false;
+    audio.engine(0.3);
+    audio.sfx('win');
+    for (let i = 0; i < 5; i++) spark(200 + i * 150, 140, 16, PARTY);
+    progress.level++;
+    if (lv.letter) progress.letter++;
+    progress.stars += lv.stars.filter(function (s) { return s.got; }).length;
+    write(KEY, JSON.stringify(progress));
+  }
+
+  // --- палець ---
+  function down(e) {
+    audio.wake();
+    if (finger !== null || !lv) return;
+    e.preventDefault();
+    finger = e.pointerId;
+    idle = 0;
+    const p = toWorld(e);
+    if (state === 'win' && stateT > 1) spark(p[0], p[1], 20, PARTY);
+    raw = [p];
+    follow(p);
+  }
+  function move(e) {
+    if (e.pointerId !== finger || !raw) return;
+    idle = 0;
+    const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    (list.length ? list : [e]).forEach(function (q) {
+      if (!raw) return; // літеру щойно дописано або камінці з'єднано
+      const p = toWorld(q), a = raw[raw.length - 1], d = Math.hypot(p[0] - a[0], p[1] - a[1]);
+      if (d < 7) return;
+      const n = Math.ceil(d / 14); // швидкий палець не перескакує камінців
+      for (let i = 1; i <= n && raw; i++) follow([a[0] + (p[0] - a[0]) * i / n, a[1] + (p[1] - a[1]) * i / n]);
+      if (!raw) return;
+      raw.push(p);
+      chime += d;
+      if (chime > 70 && (state === 'draw' || state === 'drive') && lv.kind !== 'dots') {
+        chime = 0;
+        audio.star(1 + Math.abs(5 - raw.length % 10));
+      }
+    });
+  }
+  function follow(p) {
+    const c = toCard(p);
+    if (state === 'trace' && trace.touch(c[0], c[1])) {
+      spark(p[0], p[1], 2, GOLD);
+      if ((chime += 1) % 4 === 0) audio.star(1 + (trace.pi >> 2) % 6);
+      if (trace.done) {
+        audio.sfx('gift');
+        audio.speak('Це буква ' + lv.letter + '!');
+        audio.speak(PRAISE[progress.level % 4], true);
+        spark(500, 230, 50, PARTY);
+        raw = null;
+        setState('draw');
+      }
+    }
+    if (state === 'draw' && lv.kind === 'dots' && dotI < lv.dots.length) {
+      const d = lv.dots[dotI];
+      if (Math.hypot(d.x - p[0], d.y - p[1]) < lv.dotR) {
+        d.lit = true;
+        dotI++;
+        spark(d.x, d.y, 14, GOLD);
+        audio.star(Math.min(6, dotI));
+        audio.speak(d.num + '!');
+        if (dotI === lv.dots.length) {
+          world.addStroke(lv.paths[0]);
+          audio.sfx('ding');
+          raw = null;
+          buttons();
+        }
+      }
+    }
+  }
+  function up(e) {
+    if (e.pointerId !== finger) return;
+    finger = null;
+    const pts = raw;
+    raw = null;
+    if (!pts || e.type === 'pointercancel') return;
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (len < 25) { tap(pts[0]); return; }
+    if ((state === 'draw' || state === 'drive') && lv.kind !== 'dots') {
+      world.addStroke(core.fixStroke(pts, lv.platforms));
+      audio.sfx('pop');
+      buttons();
+    }
+  }
+  function tap(p) {
+    if (Math.hypot(p[0] - world.x(), p[1] - world.y() + 25) < 90) {
+      if (state === 'draw' && world.strokes.length) go(); else audio.sfx('honk');
+    } else if (state !== 'win') spark(p[0], p[1], 6, GOLD);
+  }
+
+  // --- час ---
+  function update(dt) {
+    t += dt; stateT += dt;
+    if (finger === null) idle += dt;
+    bits.forEach(function (b) { b.life -= dt; b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; });
+    bits = bits.filter(function (b) { return b.life > 0; });
+    if (!lv) return;
+    if (trace && trace.done) gate = Math.min(1, gate + dt * 1.2);
+    if (state === 'enter' && stateT > 1.1) afterEnter();
+    // Не помітив кнопки або захопився малюванням — машинка рушає сама.
+    waited = state === 'draw' && world.strokes.length ? waited + dt : 0;
+    if (waited && (idle > 5 || waited > 12)) go();
+    if (state === 'drive' || state === 'win') {
+      const ev = world.update(dt);
+      if (state === 'drive') audio.engine(world.grounded ? 0.75 : 1);
+      if (ev === 'land') { audio.sfx('land'); spark(world.x(), world.y() + 15, 8, ['#ffffff', '#e8dcc0']); }
+      if (ev === 'win') won();
+      if (ev === 'fall' || ev === 'stuck') failed(ev);
+    }
+    if (state === 'splash' && stateT > 1.5) {
+      world.reset();
+      lv.stars.forEach(function (s) { s.got = false; });
+      if (fails >= 3) { // тричі не вийшло — хаскі добудовують самі
+        build();
+        audio.sfx('gift');
+      }
+      setState('draw');
+      buttons();
+    }
+    if (state === 'win') {
+      const got = lv.stars.filter(function (s) { return s.got; }).length;
+      if (countI < got && stateT > 1.4 + countI * 0.75) { countI++; audio.star(countI); audio.speak(countI + '!'); }
+      if (!praised && stateT > 1.6 + got * 0.75) {
+        praised = true;
+        audio.speak(PRAISE[lv.n % PRAISE.length], true);
+        audio.engine(0);
+        $('next').hidden = false;
+      }
+      if (stateT > 14 && idle > 8) openLevel();
+    }
+  }
+
+  // --- малювання ---
+  function poly(pts) {
+    ctx.beginPath();
+    pts.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+  }
+  function pen(color, width, dash) {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = dash ? 'butt' : 'round'; ctx.lineJoin = 'round';
+    ctx.setLineDash(dash || []);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // Верх лінії — там, де їдуть колеса; решта товщини йде вниз.
+  function road(pts, kind) {
+    ctx.save();
+    ctx.translate(0, 7);
+    poly(pts);
+    if (kind === 'rainbow') {
+      ctx.translate(0, 9);
+      ['#8e5bd8', '#2f8fe0', '#4cc35a', '#ffd23a', '#ff5a5f'].forEach(function (c, i) {
+        ctx.save(); ctx.translate(0, -i * 4.5); poly(pts); pen(c, 7); ctx.restore();
+      });
+    } else if (kind === 'ice') { pen('#5fa8d8', 18); poly(pts); pen('#c9efff', 12); ctx.translate(0, -3); poly(pts); pen('#ffffff', 4); }
+    else if (kind === 'candy') { pen('#c2185b', 18); poly(pts); pen('#ffffff', 13); poly(pts); pen('#ff5c93', 13, [15, 15]); }
+    else { pen('#6d4322', 18); poly(pts); pen('#c98a4b', 13); poly(pts); pen('#8d5a2e', 13, [3, 15]); }
+    ctx.restore();
+  }
+  function text(str, x, y, size, fill, edge) {
+    ctx.font = '900 ' + size + 'px ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (edge) { ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.2; ctx.strokeStyle = edge; ctx.strokeText(str, x, y); }
+    ctx.fillStyle = fill;
+    ctx.fillText(str, x, y);
+  }
+
+  function backdrop() {
+    const L = -view.ox, T = -view.oy, wide = view.w, high = view.h;
+    let g = ctx.createLinearGradient(0, T, 0, 420);
+    g.addColorStop(0, theme.sky[0]); g.addColorStop(1, theme.sky[1]);
+    ctx.fillStyle = g;
+    ctx.fillRect(L, T, wide, high);
+    const night = theme === THEMES.night;
+    if (night) {
+      ctx.fillStyle = '#fff';
+      for (let i = 0; i < 40; i++) {
+        ctx.globalAlpha = 0.4 + 0.5 * Math.abs(Math.sin(t + i));
+        ctx.fillRect(L + (i * 137.5) % wide, T + (i * 71.3) % (260 + view.oy), 3, 3);
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = night ? '#f5edc8' : '#ffd93b'; // сонце або місяць, усміхнені
+    ctx.beginPath(); ctx.arc(870, 95 - view.oy * 0.4, 42, 0, 7); ctx.fill();
+    ctx.fillStyle = '#7a5a10';
+    ctx.beginPath(); ctx.arc(856, 88 - view.oy * 0.4, 4, 0, 7); ctx.arc(884, 88 - view.oy * 0.4, 4, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(870, 97 - view.oy * 0.4, 14, 0.3, 2.84); pen('#7a5a10', 3);
+    ctx.fillStyle = 'rgba(255,255,255,' + (night ? 0.18 : 0.85) + ')';
+    for (let i = 0; i < 4; i++) {
+      const x = L + ((i * 330 + t * (7 + i * 2)) % (wide + 240)) - 120, y = 60 + (i * 67) % 130 - view.oy * (0.15 + i * 0.2);
+      ctx.beginPath(); ctx.arc(x, y, 26, 0, 7); ctx.arc(x + 32, y - 12, 32, 0, 7); ctx.arc(x + 66, y, 24, 0, 7); ctx.fill();
+    }
+    theme.hill.forEach(function (c, i) {
+      ctx.fillStyle = c;
+      ctx.beginPath(); ctx.moveTo(L, core.H + 400);
+      for (let x = L; x <= L + wide + 30; x += 30) ctx.lineTo(x, 330 + i * 60 + Math.sin(x * 0.007 + i * 2 + lv.n) * 45);
+      ctx.lineTo(L + wide + 30, core.H + 400); ctx.fill();
+    });
+    ctx.fillStyle = theme.sea;
+    ctx.fillRect(L, core.WATER, wide, high);
+    ctx.beginPath();
+    for (let x = L; x <= L + wide + 10; x += 10) ctx.lineTo(x, core.WATER + Math.sin(x * 0.05 + t * 2) * 4);
+    pen('rgba(255,255,255,.6)', 4);
+  }
+
+  function ground() {
+    for (let i = 1; i < lv.platforms.length; i++) { // порожнеча між берегами світла, щоб прірву було видно
+      const a = lv.platforms[i - 1], b = lv.platforms[i], y = Math.min(a.y, b.y) - 40;
+      const g = ctx.createLinearGradient(0, y, 0, core.WATER);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.45, theme === THEMES.night ? 'rgba(8,12,40,.75)' : 'rgba(255,255,255,.75)');
+      ctx.fillStyle = g;
+      ctx.fillRect(a.x1 - 4, y, b.x0 - a.x1 + 8, core.WATER - y - 4);
+    }
+    lv.platforms.forEach(function (f, i) {
+      const w = f.x1 - f.x0;
+      ctx.fillStyle = theme.soil;
+      art.rr(f.x0, f.y + 2, w, 900, 16); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.1)';
+      for (let x = f.x0 + 24; x < f.x1 - 30; x += 74) {
+        if (x < -view.ox - 60 || x > core.W + view.ox + 20) continue;
+        art.rr(x, f.y + 48 + (x * 7 % 41 + 41) % 41, 34, 16, 8); ctx.fill();
+      }
+      ctx.fillStyle = theme.top;
+      art.rr(f.x0 - 5, f.y, w + 10, 22, 10); ctx.fill();
+      if (w > 200) {
+        ctx.font = '54px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#000';
+        ctx.fillText(theme.decor[i ? 1 : 0], i ? f.x0 + 48 : 22, f.y + 6);
+      }
+    });
+  }
+
+  function finish() {
+    const f = lv.platforms[lv.platforms.length - 1], x = world.goalX + 45, party = state === 'win';
+    ctx.fillStyle = '#e63946'; art.rr(x - 4, f.y - 118, 8, 118, 4); ctx.fill();
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
+      ctx.fillStyle = (r + c) % 2 ? '#222' : '#fff';
+      ctx.fillRect(x + 4 + c * 12, f.y - 118 + r * 11 + Math.sin(t * 4 + c) * 3, 12, 11);
+    }
+    [0, 1].forEach(function (i) {
+      ctx.save();
+      ctx.translate(x - 62 - i * 62 + 150, f.y - (party ? Math.abs(Math.sin(t * 7 + i)) * 38 : 0));
+      ctx.scale(-0.62, 0.62);
+      art.husky(0, 0, t, i, !party);
+      ctx.restore();
+    });
+  }
+
+  function vehicle() {
+    const c = lv.car, fit = FIT[c.id];
+    let x = world.x(), y = world.y(), a = world.angle();
+    if (state === 'enter') x -= 330 * Math.pow(1 - Math.min(1, stateT / 1.05), 2);
+    if (state === 'splash') { // бульбашка підіймає машинку назад на старт
+      const k = Math.min(1, Math.max(0, stateT - 0.35) / 1.1), e = k * k * (3 - 2 * k), sx = world.startX, sy = lv.platforms[0].y - core.R;
+      x += (sx - x) * e; y += (sy - y) * e - Math.sin(k * Math.PI) * 130; a *= 1 - e;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.scale(c.s, c.s);
+    ctx.translate(0, core.R / c.s - fit[1]);
+    const squash = state === 'drive' ? 1 : 1 + Math.sin(t * 9) * 0.012;
+    art.cars[c.id](-fit[0], 0, squash, state === 'enter' || state === 'drive' ? x / 60 : world.x() / 60);
+    ctx.restore();
+    if (state === 'splash' && stateT > 0.35) {
+      ctx.beginPath(); ctx.arc(x, y - 18, 78, 0, 7);
+      ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fill(); pen('rgba(255,255,255,.9)', 4);
+      ctx.beginPath(); ctx.arc(x, y - 18, 62, 3.6, 4.4); pen('#fff', 7);
+    }
+  }
+
+  function gateDraw() {
+    const x = world.startX + 125, y = lv.platforms[0].y;
+    ctx.fillStyle = '#8d5a2e'; art.rr(x - 9, y - 150, 18, 150, 6); ctx.fill();
+    ctx.fillStyle = '#fff'; art.rr(x - 32, y - 212, 64, 68, 14); ctx.fill();
+    pen(trace.done ? '#43a047' : '#ff9500', 6);
+    if (trace.done) text(lv.letter, x, y - 176, 48, '#2e7d32'); else text('?', x, y - 176, 46, '#ffb347');
+    ctx.save();
+    ctx.translate(x, y - 46);
+    ctx.rotate(-gate * 1.45);
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = i % 2 ? '#fff' : '#e63946'; ctx.fillRect(i * 18, -7, 18, 14); }
+    ctx.restore();
+  }
+
+  function hand(x, y) { ctx.font = '64px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = '#000'; ctx.fillText('👆', x - 24, y + 2); }
+
+  function letterDraw() {
+    ctx.fillStyle = 'rgba(20,30,70,.35)';
+    ctx.fillRect(-view.ox, -view.oy, view.w, view.h);
+    const k = Math.min(1, stateT * 4);
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.translate(CX, cardY()); ctx.scale(card(), card()); ctx.translate(-CX, -CY);
+    ctx.fillStyle = '#fffdf2'; art.rr(312, 20, 376, 430, 36); ctx.fill(); pen('#ffb703', 8);
+    trace.strokes.forEach(function (s) { poly(s); pen('#dfe3ea', 46); });
+    trace.strokes.forEach(function (s) { poly(s); pen('#aab4c4', 4, [10, 12]); });
+    trace.strokes.forEach(function (s, i) {
+      const part = i < trace.si ? s : i === trace.si ? s.slice(0, trace.pi) : [];
+      if (part.length > 1) { poly(part); pen('hsl(' + (i * 70 + t * 40) % 360 + ',85%,58%)', 40); }
+    });
+    const p = trace.next(), s = trace.strokes[trace.si], q = s[Math.min(s.length - 1, trace.pi + 3)];
+    const r = 21 + Math.sin(t * 7) * 5;
+    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fillStyle = '#43a047'; ctx.fill(); pen('#fff', 5);
+    ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(Math.atan2(q[1] - p[1], q[0] - p[0]));
+    ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(9, 0); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.restore();
+    if (idle > 1.2) {
+      const rest = s.slice(trace.pi), m = rest[Math.floor((t * 14) % rest.length)];
+      hand(m[0], m[1]);
+    }
+    ctx.restore();
+  }
+
+  function dotsDraw() {
+    lv.dots.forEach(function (d, i) {
+      if (dotI === lv.dots.length) return;
+      const now = i === dotI, r = Math.min(27, lv.dotR * 0.62) * (now ? 1.12 + Math.sin(t * 7) * 0.1 : 1);
+      if (d.lit && i) { ctx.beginPath(); ctx.moveTo(lv.dots[i - 1].x, lv.dots[i - 1].y); ctx.lineTo(d.x, d.y); pen('#ffd000', 10); }
+      ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7);
+      ctx.fillStyle = d.lit ? '#ffd000' : now ? '#43a047' : '#78909c'; ctx.fill(); pen('#fff', 5);
+      text(String(d.num), d.x, d.y + 2, d.num > 9 ? r * 1.05 : r * 1.3, d.lit ? '#7a4f01' : '#fff');
+    });
+  }
+
+  function hint() {
+    if (state !== 'draw' || raw || world.strokes.length && !fails) return;
+    if (lv.kind === 'dots') {
+      if (dotI >= lv.dots.length || idle < (lv.n < 6 ? 1.5 : 5)) return;
+      const from = dotI ? lv.dots[dotI - 1] : { x: lv.platforms[0].x1 - 10, y: lv.platforms[0].y }, to = lv.dots[dotI], k = (t * 0.8) % 1;
+      hand(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k);
+      return;
+    }
+    if (!fails && idle < (lv.n === 0 ? 0.6 : 5)) return;
+    lv.paths.forEach(function (p) { ctx.globalAlpha = 0.75; poly(p); pen('#ffffff', 9, [16, 14]); ctx.globalAlpha = 1; });
+    if (world.strokes.length) return;
+    const path = lv.paths[Math.floor(t / 2.2) % lv.paths.length], k = Math.min(1, (t % 2.2) / 1.7), m = path[Math.floor(k * (path.length - 1))];
+    hand(m[0], m[1]);
+  }
+
+  function draw() {
+    ctx.setTransform(view.k, 0, 0, view.k, view.ox * view.k, view.oy * view.k);
+    if (!lv) return;
+    backdrop();
+    const under = state === 'splash' || (state === 'drive' && world.y() > Math.min.apply(null, lv.platforms.map(function (f) { return f.y; })) + 60);
+    if (under && stateT < 0.4) vehicle();
+    if (trace) gateDraw();
+    ground();
+    finish();
+    world.strokes.forEach(function (s) { road(s, theme.line); });
+    if (raw && raw.length > 1 && (state === 'draw' || state === 'drive')) {
+      if (lv.kind === 'dots') { poly(raw); pen('rgba(255,255,255,.7)', 8); } else road(core.smooth(raw, 1), theme.line);
+    }
+    if (lv.kind === 'dots') dotsDraw();
+    lv.stars.forEach(function (s, i) {
+      if (s.got) return;
+      art.star(s.x, s.y + Math.sin(t * 3 + i) * 4, 21); ctx.fillStyle = '#ffd000'; ctx.fill(); pen('#e08a00', 4);
+    });
+    if (!(under && stateT < 0.4)) vehicle();
+    hint();
+    if (state === 'trace') letterDraw();
+    bits.forEach(function (b) {
+      ctx.globalAlpha = Math.min(1, b.life * 2); ctx.fillStyle = b.c;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    if (state === 'win') {
+      const got = lv.stars.filter(function (s) { return s.got; }).length;
+      for (let i = 0; i < got; i++) {
+        const lit = i < countI, x = 500 + (i - (got - 1) / 2) * 92;
+        art.star(x, 130, lit ? 40 : 28); ctx.fillStyle = lit ? '#ffd000' : 'rgba(255,255,255,.6)'; ctx.fill(); pen(lit ? '#e08a00' : '#fff', 5);
+        if (lit) text(String(i + 1), x, 133, 32, '#7a4f01');
+      }
+      if (!got) text('🏆', 500, 130, 84, '#000');
+    } else if (state === 'enter') {
+      text('Рівень ' + (lv.n + 1), 500, 150, 62, '#fff', '#1d6fb8');
+      text(lv.car.label, 500, 212, 34, '#fff', '#1d6fb8');
+    }
+  }
+
+  let last = 0;
+  function frame(now) {
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // --- кнопки ---
+  const ICON = ['🔊', '🔉', '🔇']; // усе, без музики, тиша
+  let sound = Math.max(0, ICON.indexOf(read(SOUND)));
+  function applySound() {
+    audio.setMusic(sound === 0);
+    audio.setMuted(sound === 2);
+    $('sound').textContent = ICON[sound];
+  }
+  $('sound').addEventListener('click', function () { sound = (sound + 1) % 3; write(SOUND, ICON[sound]); applySound(); });
+  $('play').addEventListener('click', function () {
+    audio.init();
+    applySound();
+    $('menu').hidden = true;
+    audio.speak('Я готовий! Поїхали!');
+    document.body.classList.add('playing');
+    openLevel();
+  });
+  $('go').addEventListener('click', go);
+  $('next').addEventListener('click', function () { audio.sfx('click'); openLevel(); });
+  $('wipe').addEventListener('click', function () { world.clear(); audio.sfx('turbo'); buttons(); idle = 0; });
+  if (progress.level) $('level').textContent = 'Рівень ' + (progress.level + 1);
+
+  canvas.addEventListener('pointerdown', down);
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+  window.addEventListener('pointerdown', function () { audio.wake(); }, true);
+  window.addEventListener('blur', function () { finger = null; raw = null; });
+  ['touchstart', 'touchmove'].forEach(function (n) {
+    canvas.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); // жодного гортання й масштабу
+  });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  window.addEventListener('keydown', function (e) {
+    if (e.code !== 'Space' && e.code !== 'Enter') return;
+    if (e.target && e.target.tagName === 'BUTTON') return;
+    if (state === 'draw' && world.strokes.length) go(); else if (state === 'win' && !$('next').hidden) openLevel();
+  });
+  window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', function () { audio.setHidden(document.hidden); });
+
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!had || updateReady) return;
+      updateReady = true;
+      if (state === 'menu') location.reload(); // посеред гри чекаємо кінця рівня
+    });
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {}); });
+  }
+
+  resize();
+  requestAnimationFrame(frame);
+  root.main = { peek: function () { return { state: state, lv: lv, world: world, trace: trace, view: view, dotI: dotI, card: [card(), cardY()], fails: fails, progress: progress }; }, update: update };
+})(window.RG = window.RG || {});
