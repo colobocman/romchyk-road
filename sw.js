@@ -1,8 +1,8 @@
-const CACHE = 'rb-v1';
+const CACHE = 'rb-v2';
 const FILES = [
   './', './index.html', './manifest.json', './icon.svg',
   './assets/icon-192.png', './assets/icon-512.png', './assets/icon-180.png',
-  './js/voice-data.js', './js/core.js', './js/music.js', './js/audio.js', './js/art.js', './js/main.js'
+  './js/voice-data.js', './js/core.js', './js/music.js', './js/audio.js', './js/art.js', './js/missions.js', './js/main.js'
 ];
 
 self.addEventListener('install', function (e) {

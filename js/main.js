@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
-  const core = root.core, audio = root.audio, art = root.art;
-  if (!core || !audio || !art || !root.music) { if (root.fileLost) root.fileLost(); return; }
+  const core = root.core, audio = root.audio, art = root.art, missions = root.missions;
+  if (!core || !audio || !art || !missions || !root.music) { if (root.fileLost) root.fileLost(); return; }
 
   const KEY = 'rb_progress', SOUND = 'rb_sound';
   const PRAISE = ['Молодець!', 'Супер!', 'Чудово!', 'Так тримати!', 'Оце швидкість!'];
@@ -29,10 +29,10 @@
   const write = function (k, val) { try { store.setItem(k, val); } catch (e) { /* без збереження */ } };
 
   const progress = core.load(read(KEY));
-  let state = 'menu';   // menu, enter, trace, draw, drive, splash, win
+  let state = 'menu';   // menu, enter, trace, draw, drive, splash, win, mission, party
   let t = 0, stateT = 0, idle = 0;
   let lv = null, world = null, trace = null, theme = THEMES.meadow;
-  let raw = null, finger = null, fails = 0, gate = 0, dotI = 0, countI = 0, praised = false, chime = 0, waited = 0;
+  let raw = null, finger = null, fails = 0, gate = 0, dotI = 0, countI = 0, praised = false, chime = 0, waited = 0, mission = null;
   let bits = [], updateReady = false, view = { s: 1, ox: 0, oy: 0, w: 1000, h: 560 };
 
   function resize() {
@@ -71,6 +71,7 @@
       audio.star(lv.stars.filter(function (q) { return q.got; }).length);
     };
     trace = lv.letter ? core.createTrace(lv.letter) : null;
+    mission = missions.create(lv.car.id, lv.n);
     raw = null; finger = null; fails = 0; dotI = 0; bits = []; gate = 0;
     $('next').hidden = true;
     buttons();
@@ -140,12 +141,45 @@
     finger = e.pointerId;
     idle = 0;
     const p = toWorld(e);
-    if (state === 'win' && stateT > 1) spark(p[0], p[1], 20, PARTY);
+    if (state === 'mission') { onMission(mission.move(p[0], p[1], pad(), true)); return; }
+    if ((state === 'win' || state === 'party') && stateT > 1) spark(p[0], p[1], 20, PARTY);
     raw = [p];
     follow(p);
   }
+  // На малому екрані речі дрібніші за палець — додаємо запас влучання.
+  function pad() { return Math.max(0, 40 / view.s - 58); }
+  function startMission() {
+    raw = null;
+    finger = null;
+    setState('mission');
+    audio.engine(0);
+    audio.sfx('honk');
+    audio.speak(mission.title);
+  }
+  function onMission(e) {
+    if (!e) return;
+    if (e.type === 'back') { audio.sfx('pop'); return; }
+    spark(e.x, e.y, 16, GOLD);
+    audio.star(Math.min(6, e.n));
+    if (mission.type === 'tap') audio.speak(e.n + '!');
+    if (!mission.done) return;
+    finger = null;
+    mission.finger = null;
+    setState('party');
+    praised = false;
+    audio.sfx('win');
+    for (let i = 0; i < 5; i++) spark(200 + i * 150, 140, 16, PARTY);
+  }
   function move(e) {
-    if (e.pointerId !== finger || !raw) return;
+    if (e.pointerId !== finger) return;
+    if (state === 'mission') {
+      const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      (list.length ? list : [e]).forEach(function (q) {
+        if (state === 'mission') { const p = toWorld(q); onMission(mission.move(p[0], p[1], pad())); }
+      });
+      return;
+    }
+    if (!raw) return;
     idle = 0;
     const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     (list.length ? list : [e]).forEach(function (q) {
@@ -197,6 +231,7 @@
   function up(e) {
     if (e.pointerId !== finger) return;
     finger = null;
+    if (state === 'mission') { onMission(mission.up(pad())); return; }
     const pts = raw;
     raw = null;
     if (!pts || e.type === 'pointercancel') return;
@@ -212,7 +247,7 @@
   function tap(p) {
     if (Math.hypot(p[0] - world.x(), p[1] - world.y() + 25) < 90) {
       if (state === 'draw' && world.strokes.length) go(); else audio.sfx('honk');
-    } else if (state !== 'win') spark(p[0], p[1], 6, GOLD);
+    } else if (state !== 'win' && state !== 'party') spark(p[0], p[1], 6, GOLD);
   }
 
   // --- час ---
@@ -247,7 +282,15 @@
     if (state === 'win') {
       const got = lv.stars.filter(function (s) { return s.got; }).length;
       if (countI < got && stateT > 1.4 + countI * 0.75) { countI++; audio.star(countI); audio.speak(countI + '!'); }
-      if (!praised && stateT > 1.6 + got * 0.75) {
+      if (stateT > 2 + got * 0.75) startMission();
+    }
+    if (state === 'mission') {
+      onMission(mission.update(dt, pad()));
+      if (mission.type === 'rub' && mission.finger && (chime += dt) > 0.22) { chime = 0; audio.sfx(lv.car.id === 'police' ? 'none' : 'cone'); }
+    }
+    if (state === 'party') {
+      mission.update(dt, 0);
+      if (!praised && stateT > 1.2) {
         praised = true;
         audio.speak(PRAISE[lv.n % PRAISE.length], true);
         audio.engine(0);
@@ -359,6 +402,9 @@
 
   function finish() {
     const f = lv.platforms[lv.platforms.length - 1], x = world.goalX + 45, party = state === 'win';
+    ctx.fillStyle = '#fff'; // за що їдемо: робота, яка чекає на фініші
+    ctx.beginPath(); ctx.arc(x + 32, f.y - 178 + Math.sin(t * 3) * 5, 44, 0, 7); ctx.fill(); pen('#ffb703', 5);
+    text(mission.icon, x + 32, f.y - 175 + Math.sin(t * 3) * 5, 50, '#000');
     ctx.fillStyle = '#e63946'; art.rr(x - 4, f.y - 118, 8, 118, 4); ctx.fill();
     for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
       ctx.fillStyle = (r + c) % 2 ? '#222' : '#fff';
@@ -449,6 +495,28 @@
     });
   }
 
+  const kit = {
+    ctx: ctx, art: art, text: text, pen: pen, poly: poly,
+    car: function (x, y, s) {
+      const c = lv.car, fit = FIT[c.id];
+      ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.translate(0, -fit[1]);
+      art.cars[c.id](-fit[0], 0, 1 + Math.sin(t * 9) * 0.01, 0);
+      ctx.restore();
+    }
+  };
+  function missionDraw() {
+    kit.t = t; kit.theme = theme; kit.view = view;
+    missions.draw(mission, kit);
+    if (state === 'mission') {
+      text(mission.icon + ' ' + mission.title, 500, 58, 44, '#fff', '#1d6fb8');
+      const h = mission.finger ? null : mission.hint();
+      if (h && mission.idle > (lv.car.id === 'police' ? 7 : lv.n < 9 ? 1.2 : 4)) {
+        const k = Math.min(1, (t % 1.9) / 1.4);
+        hand(h[0][0] + (h[1][0] - h[0][0]) * k + (mission.type === 'rub' ? Math.sin(t * 6) * 26 : 0), h[0][1] + (h[1][1] - h[0][1]) * k);
+      }
+    } else text('🏆', 500, 66, 90, '#000');
+  }
+
   function hint() {
     if (state !== 'draw' || raw || world.strokes.length && !fails) return;
     if (lv.kind === 'dots') {
@@ -468,6 +536,7 @@
     ctx.setTransform(view.k, 0, 0, view.k, view.ox * view.k, view.oy * view.k);
     if (!lv) return;
     backdrop();
+    if (state === 'mission' || state === 'party') { missionDraw(); sparks(); return; }
     const under = state === 'splash' || (state === 'drive' && world.y() > Math.min.apply(null, lv.platforms.map(function (f) { return f.y; })) + 60);
     if (under && stateT < 0.4) vehicle();
     if (trace) gateDraw();
@@ -485,11 +554,17 @@
     if (!(under && stateT < 0.4)) vehicle();
     hint();
     if (state === 'trace') letterDraw();
+    sparks();
+    overlay();
+  }
+  function sparks() {
     bits.forEach(function (b) {
       ctx.globalAlpha = Math.min(1, b.life * 2); ctx.fillStyle = b.c;
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
     });
     ctx.globalAlpha = 1;
+  }
+  function overlay() {
     if (state === 'win') {
       const got = lv.stars.filter(function (s) { return s.got; }).length;
       for (let i = 0; i < got; i++) {
@@ -501,6 +576,7 @@
     } else if (state === 'enter') {
       text('Рівень ' + (lv.n + 1), 500, 150, 62, '#fff', '#1d6fb8');
       text(lv.car.label, 500, 212, 34, '#fff', '#1d6fb8');
+      text(mission.icon, 500, 278, 60, '#000');
     }
   }
 
@@ -549,7 +625,7 @@
   window.addEventListener('keydown', function (e) {
     if (e.code !== 'Space' && e.code !== 'Enter') return;
     if (e.target && e.target.tagName === 'BUTTON') return;
-    if (state === 'draw' && world.strokes.length) go(); else if (state === 'win' && !$('next').hidden) openLevel();
+    if (state === 'draw' && world.strokes.length) go(); else if (state === 'party' && !$('next').hidden) openLevel();
   });
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', function () { audio.setHidden(document.hidden); });
@@ -566,5 +642,5 @@
 
   resize();
   requestAnimationFrame(frame);
-  root.main = { peek: function () { return { state: state, lv: lv, world: world, trace: trace, view: view, dotI: dotI, card: [card(), cardY()], fails: fails, progress: progress }; }, update: update };
+  root.main = { peek: function () { return { state: state, lv: lv, world: world, trace: trace, view: view, dotI: dotI, card: [card(), cardY()], fails: fails, mission: mission, progress: progress }; }, update: update };
 })(window.RG = window.RG || {});

@@ -84,4 +84,49 @@ if (fs.existsSync(path.join(__dirname, '../js/main.js'))) {
   check('системного голосу немає', !/speechSynthesis|SpeechSynthesis/.test(main + html + read('js/audio.js')));
   check('чужих кешів не чіпає', /indexOf\('rb-'\)/.test(sw));
 }
+
+// --- місії на фініші ---
+const missions = require('../js/missions.js');
+const solve = (m) => {
+  let guard = 0;
+  while (!m.done && guard++ < 60) {
+    const it = m.items.find((q) => !q.done), h = m.hint();
+    if (m.type === 'tap') m.move(it.x, it.y, 0, true);
+    else if (m.type === 'rub') { m.move(it.x, it.y, 0, true); for (let i = 0; i < 80 && !it.done; i++) m.update(1 / 60, 0); }
+    else { m.move(h[0][0], h[0][1], 0, true); m.move(h[1][0], h[1][1], 0); m.up(0); }
+  }
+  return m.done;
+};
+check('місія є в кожної машини', core.CARS.every((c) => missions.LIST[c.id]));
+let far = true, solved = true, helped = true, wrong = true, close = 1e9, repeat = true;
+for (let n = 0; n < 99; n++) {
+  const id = core.CARS[n % 9].id;
+  let m = missions.create(id, n);
+  repeat = repeat && JSON.stringify(m.items) === JSON.stringify(missions.create(id, n).items);
+  m.items.concat(m.homes).forEach((q) => { if (q.x < 60 || q.x > 950 || q.y < 90 || q.y > 520) far = false; });
+  m.items.forEach((a, i) => m.items.forEach((b, j) => { if (j > i) close = Math.min(close, Math.hypot(a.x - b.x, a.y - b.y)); }));
+  solved = solve(m) && solved;
+  m = missions.create(id, n);
+  let t = 0;
+  while (!m.done && t < 400) { m.update(0.05, 0); t += 0.05; }
+  helped = helped && m.done; // ніхто не торкається — гра показує сама
+  if (m.type === 'drag') {
+    m = missions.create(id, n);
+    const it = m.items[0], other = m.homes.find((h) => h.key !== it.key && Math.hypot(h.x - m.homes.find((q) => q.key === it.key).x, h.y - m.homes.find((q) => q.key === it.key).y) > 100);
+    if (other) {
+      m.move(it.x, it.y, 0, true); m.move(other.x, other.y, 0); m.up(0);
+      wrong = wrong && !it.done && m.count === 0;
+      for (let i = 0; i < 120; i++) m.update(1 / 60, 0);
+      wrong = wrong && Math.hypot(it.x - it.hx, it.y - it.hy) < 3;
+    }
+  }
+}
+check('місії: усе в межах екрана', far);
+check('місії: речі не зливаються (' + Math.round(close) + ')', close >= 60);
+check('місії: проходяться', solved);
+check('місії: без дотиків завершуються самі', helped);
+check('місії: не туди — річ повертається', wrong);
+check('місії: той самий рівень — та сама місія', repeat);
+const silent = Object.values(missions.LIST).map((m) => m.title).filter((x) => !voice[x]);
+if (silent.length) console.log('ще не начитано:', silent.join(' | '));
 done();
