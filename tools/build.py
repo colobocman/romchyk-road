@@ -1,6 +1,7 @@
+# -*- coding: utf-8 -*-
 """Збирає js/voice-data.js і js/art.js із сусідніх ігор. Потрібно лише коли там щось змінилось.
    python3 tools/build.py   (поруч мають лежати romchyk-racing і romchyk-game)"""
-import json, os, re
+import json, os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 src = open('../romchyk-racing/js/voice-data.js', encoding='utf-8').read()
 data = json.JSONDecoder().raw_decode(src[src.index('root.voiceData = ') + 17:])[0]
@@ -9,6 +10,12 @@ keys = list('АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЮЯЬ'
     'Майже! Спробуй ще раз!', 'Я готовий! Поїхали!', 'Руш!', 'Червона гоночна', 'Поліцейська машина',
     'Пожежна машина', 'Трактор', 'Автобус', 'Вантажівка']
 out = {k: data[k] for k in keys}
+new = json.load(open('../romchyk-racing/tools/voice/extra.json', encoding='utf-8'))
+sys.dont_write_bytecode = True
+sys.path.insert(0, '../romchyk-racing/tools/voice')
+import extra
+for k in extra.TAKES['T1'][26:] + extra.TAKES['T2'][:21]:
+    out[k[:-1] if k in ('Мотоцикл!', 'Чорний бус!', 'Самокат!') else k] = new[k]
 open('js/voice-data.js', 'w', encoding='utf-8').write(
     '// Згенеровано tools/build.py: записи голосу з «Ромчика-Гонщика».\n(function (root) {\n  root.voiceData = '
     + json.dumps(out, ensure_ascii=False, separators=(',', ':'))

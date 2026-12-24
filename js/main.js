@@ -88,8 +88,13 @@
   function afterEnter() {
     audio.engine(0);
     if (trace && !trace.done) { setState('trace'); audio.speak('Це буква ' + lv.letter + '!', true); }
-    else setState('draw');
+    else {
+      setState('draw');
+      if (!lv.dots.length && lv.n % 7 === 0) audio.speak('Намалюй дорогу!', true);
+    }
   }
+  // «КІТ» → «Кіт!»; трактор уже начитано як назву машини.
+  function sayWord() { const w = lv.word[0][0] + lv.word[0].slice(1).toLowerCase(); return w === 'Трактор' ? w : w + '!'; }
 
   function buttons() {
     const on = state === 'draw' && world.strokes.length > 0;
@@ -240,7 +245,7 @@
         if (dotI === lv.dots.length) {
           world.addStroke(lv.paths[0]);
           audio.sfx('ding');
-          if (lv.word) { audio.speak(PRAISE[lv.n % 4], true); spark(500, 120, 40, PARTY); }
+          if (lv.word) { audio.speak(sayWord(), true); audio.speak(PRAISE[lv.n % 4], true); spark(500, 120, 40, PARTY); }
           raw = null;
           buttons();
         }

@@ -180,7 +180,9 @@ check('місії: той самий рівень — та сама місія',
 }
 check('злиття прогресу: стара вкладка не стирає', JSON.stringify(core.merge(core.load('{"level":3,"abc":9,"stars":1}'), '{"level":41,"abc":2,"stars":153}')) === '{"level":41,"abc":9,"stars":153}');
 const silent = Object.values(missions.LIST).map((m) => m.title).filter((x) => !voice[x]);
-if (silent.length) console.log('ще не начитано:', silent.join(' | '));
+check('усі місії озвучено: ' + silent.join(' | '), !silent.length);
+check('усі машини озвучено', core.CARS.every((c) => voice[c.label]));
+check('усі слова озвучено', core.WORDS.every((w) => { const x = w[0][0] + w[0].slice(1).toLowerCase(); return voice[x + '!'] || voice[x]; }));
 // --- журнал для батьків ---
 {
   const f = (p) => require('fs').readFileSync(require('path').join(__dirname, '..', p), 'utf8');

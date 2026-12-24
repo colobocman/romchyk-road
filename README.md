@@ -32,7 +32,7 @@
 - `js/missions.js` — місії на фініші: правила й малюнки.
 - `js/art.js` і `js/voice-data.js` збирає `python3 tools/build.py` із сусідніх `romchyk-game` і `romchyk-racing`.
 - `node tests/all.js` — перевірки. Після змін підніми `CACHE` у `sw.js`.
-- Голос — лише записи. Ще не начитано: «Мотоцикл», «Чорний бус», «Самокат» і назви місій (`node tests/all.js` друкує список); поки тільки напис.
+- Голос — лише записи Gemini TTS (Leda); тексти й записи лежать у `romchyk-racing/tools/voice`.
 
 ## Статистика для батьків
 
