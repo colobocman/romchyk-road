@@ -1,4 +1,4 @@
-const CACHE = 'rb-v9';
+const CACHE = 'rb-v10';
 const FILES = [
   './', './index.html', './manifest.json', './icon.svg',
   './assets/icon-192.png', './assets/icon-512.png', './assets/icon-180.png',
