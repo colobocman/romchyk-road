@@ -102,7 +102,7 @@
       let best = null, bd = r;
       items.forEach(function (it) {
         const d = Math.hypot(it.x - x, it.y - y);
-        if (!it.done && !it.wrong && d < bd) { bd = d; best = it; }
+        if (!it.done && d < bd) { bd = d; best = it; }
       });
       return best;
     }
@@ -110,7 +110,11 @@
     m.move = function (x, y, pad, first) {
       m.finger = [x, y];
       if (m.done) return null;
-      if (m.type === 'tap') { const it = at(x, y, 58 + pad); return it ? finish(it) : null; }
+      if (m.type === 'tap') {
+        const it = at(x, y, 58 + pad);
+        if (it && it.wrong) return first ? { type: 'back', x: x, y: y } : null; // зайве не рахуємо за сусіднє
+        return it ? finish(it) : null;
+      }
       if (m.type === 'drag') {
         if (first) m.held = at(x, y, 70 + pad);
         if (m.held) { m.held.x = x; m.held.y = y; m.idle = 0; }
@@ -130,7 +134,9 @@
           it.key = near.key; other.key = key; h = near;
         }
       }
-      if (Math.hypot(h.x - f[0], h.y - f[1]) < 95 + pad) return place(it);
+      // На малому екрані запас влучання ширший за відстань між сусідами: рахуємо найближчого.
+      const mine = !!it.shape || !m.homes.some(function (q) { return q !== h && !q.full && Math.hypot(q.x - f[0], q.y - f[1]) < Math.hypot(h.x - f[0], h.y - f[1]); });
+      if (mine && Math.hypot(h.x - f[0], h.y - f[1]) < 95 + pad) return place(it);
       it.back = true; // не туди — річ сама повертається, без жодного «ні»
       return { type: 'back', x: f[0], y: f[1] };
     };

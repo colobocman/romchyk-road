@@ -160,10 +160,25 @@ check('місії: той самий рівень — та сама місія',
     const bus = on('bus', r), tr = on('tractor', r), van = on('van', r), [a, b] = bus.sum.split('+').map(Number);
     check('автобус: приклад дорівнює місцям ' + r, a > 0 && b > 0 && a + b === bus.total);
     const bad = tr.items.find((q) => q.wrong);
-    check('трактор: зайве не збирається ' + r, bad && tr.move(bad.x, bad.y, 0, true) === null && !bad.done && tr.items.filter((q) => !q.wrong).length === tr.total);
+    check('трактор: зайве не збирається ' + r, bad && [0, 60].every((pad) => tr.move(bad.x, bad.y, pad, true).type === 'back') && tr.count === 0 && !bad.done && tr.items.filter((q) => !q.wrong).length === tr.total);
     check('бус: знаки різні й збігаються ' + r, new Set(van.homes.map((h) => h.sign)).size === van.homes.length && van.items.every((i) => van.homes.find((h) => h.key === i.key).sign === i.sign));
   }
 }
+{ // вузький екран: запас влучання 60, але точно на чужого — не зараховуємо
+  let wrongOk = 0, rightBad = 0;
+  for (let n = 0; n < 500; n++) {
+    const id = core.CARS[n % 9].id;
+    if (id !== 'moto' && id !== 'van') continue;
+    const k = missions.create(id, n).items.length;
+    for (let i = 0; i < k; i++) missions.create(id, n).homes.forEach((_, j) => {
+      const m = missions.create(id, n), it = m.items[i], h = m.homes[j];
+      m.move(it.x, it.y, 60, true); m.move(h.x, h.y, 60); const e = m.up(60);
+      if (h.key === it.key ? e.type !== 'one' : e.type === 'one') { if (h.key === it.key) rightBad++; else wrongOk++; }
+    });
+  }
+  check('місії: чужа домівка не приймає навіть із запасом', !wrongOk && !rightBad);
+}
+check('злиття прогресу: стара вкладка не стирає', JSON.stringify(core.merge(core.load('{"level":3,"abc":9,"stars":1}'), '{"level":41,"abc":2,"stars":153}')) === '{"level":41,"abc":9,"stars":153}');
 const silent = Object.values(missions.LIST).map((m) => m.title).filter((x) => !voice[x]);
 if (silent.length) console.log('ще не начитано:', silent.join(' | '));
 // --- журнал для батьків ---

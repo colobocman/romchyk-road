@@ -398,6 +398,13 @@
     return p;
   };
 
+  // Гру могли пройти далі в іншій вкладці: беремо більше з обох, щоб стара вкладка нічого не стерла.
+  core.merge = function (p, str) {
+    const q = core.load(str);
+    Object.keys(p).forEach(function (k) { p[k] = Math.max(p[k], q[k] || 0); });
+    return p;
+  };
+
   root.core = core;
   if (typeof module !== 'undefined' && module.exports) module.exports = core;
 })(typeof window !== 'undefined' ? (window.RG = window.RG || {}) : {});

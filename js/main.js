@@ -63,6 +63,7 @@
   // --- рівень ---
   function openLevel() {
     if (updateReady) { location.reload(); return; }
+    core.merge(progress, read(KEY));
     lv = core.makeLevel(progress.level, progress.abc);
     theme = THEMES[lv.theme];
     world = core.createWorld(lv);
@@ -94,6 +95,16 @@
     const on = state === 'draw' && world.strokes.length > 0;
     $('go').hidden = !on;
     $('wipe').hidden = !(on && !lv.dots.length);
+  }
+
+  // Прірви, над якими ще нічого не намальовано.
+  function openGaps() {
+    return lv.paths.filter(function (p) {
+      const x = (p[0][0] + p[p.length - 1][0]) / 2;
+      return !world.strokes.some(function (s) {
+        return s.some(function (q, i) { return i && Math.min(q[0], s[i - 1][0]) <= x && x <= Math.max(q[0], s[i - 1][0]); });
+      });
+    });
   }
 
   function build() {
@@ -128,6 +139,7 @@
     audio.engine(0.3);
     audio.sfx('win');
     for (let i = 0; i < 5; i++) spark(200 + i * 150, 140, 16, PARTY);
+    core.merge(progress, read(KEY));
     progress.level++;
     if (root.stats) root.stats.level(lv.car.label);
     if (lv.letter) progress.abc++;
@@ -138,7 +150,9 @@
   // --- палець ---
   function down(e) {
     audio.wake();
-    if (finger !== null || !lv) return;
+    if (!lv) return;
+    // Великий палець просто лежить на екрані — малює той, що торкнувся пізніше.
+    if (finger !== null && !(state === 'mission' ? !mission.held : !raw || raw.every(function (q) { return Math.hypot(q[0] - raw[0][0], q[1] - raw[0][1]) < 25; }))) return;
     e.preventDefault();
     finger = e.pointerId;
     idle = 0;
@@ -266,7 +280,7 @@
     if (state === 'enter' && stateT > 1.1) afterEnter();
     // Не помітив кнопки або захопився малюванням — машинка рушає сама.
     waited = state === 'draw' && world.strokes.length ? waited + dt : 0;
-    if (waited && (idle > 5 || waited > 12)) go();
+    if (waited && finger === null && (openGaps().length ? idle > 25 : idle > 5 || (waited > 12 && idle > 0.6))) go();
     if (state === 'drive' || state === 'win') {
       const ev = world.update(dt);
       if (state === 'drive') audio.engine(world.grounded ? 0.75 : 1);
@@ -537,17 +551,20 @@
   }
 
   function hint() {
-    if (state !== 'draw' || raw || world.strokes.length && !fails) return;
+    if (state !== 'draw' || raw) return;
+    const some = world.strokes.length > 0, left = openGaps();
+    if (some && !fails && !left.length) return;
     if (lv.dots.length) {
       if (dotI >= lv.dots.length || idle < (lv.n < 6 ? 1.5 : 5)) return;
       const from = dotI ? lv.dots[dotI - 1] : { x: lv.platforms[0].x1 - 10, y: lv.platforms[0].y }, to = lv.dots[dotI], k = (t * 0.8) % 1;
       hand(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k);
       return;
     }
-    if (!fails && idle < (lv.n === 0 ? 0.6 : 5)) return;
-    lv.paths.forEach(function (p) { ctx.globalAlpha = 0.75; poly(p); pen('#ffffff', 9, [16, 14]); ctx.globalAlpha = 1; });
-    if (world.strokes.length) return;
-    const path = lv.paths[Math.floor(t / 2.2) % lv.paths.length], k = Math.min(1, (t % 2.2) / 1.7), m = path[Math.floor(k * (path.length - 1))];
+    if (!fails && idle < (some ? 3 : lv.n === 0 ? 0.6 : 5)) return;
+    const show = some && left.length ? left : lv.paths; // ще не з'єднані прірви
+    show.forEach(function (p) { ctx.globalAlpha = 0.75; poly(p); pen('#ffffff', 9, [16, 14]); ctx.globalAlpha = 1; });
+    if (some && !left.length) return;
+    const path = show[Math.floor(t / 2.2) % show.length], k = Math.min(1, (t % 2.2) / 1.7), m = path[Math.floor(k * (path.length - 1))];
     hand(m[0], m[1]);
   }
 
@@ -653,6 +670,7 @@
     if (e.target && e.target.tagName === 'BUTTON') return;
     if (state === 'draw' && world.strokes.length) go(); else if (state === 'party' && !$('next').hidden) openLevel();
   });
+  if (root.stats) root.stats.onClose = function () { if (updateReady && state === 'menu') location.reload(); };
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', function () { audio.setHidden(document.hidden); });
 
@@ -661,7 +679,7 @@
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (!had || updateReady) return;
       updateReady = true;
-      if (state === 'menu') location.reload(); // посеред гри чекаємо кінця рівня
+      if (state === 'menu' && !(root.stats && root.stats.isOpen())) location.reload(); // посеред гри чекаємо кінця рівня
     });
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {}); });
   }
