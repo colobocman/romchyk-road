@@ -61,7 +61,7 @@
   const GOLD = ['#ffd000', '#fff3a0', '#ff9500'], PARTY = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#ff8fab'];
 
   // --- рівень ---
-  function openLevel() {
+  function openLevel(first) {
     if (updateReady) { location.reload(); return; }
     core.merge(progress, read(KEY));
     lv = core.makeLevel(progress.level, progress.abc);
@@ -80,7 +80,7 @@
     audio.playMusic(theme.tune);
     audio.startEngine(engineKind());
     audio.engine(0.5);
-    audio.speak(lv.car.label);
+    audio.speak(lv.car.label, first === true); // першого разу — після «Поїхали!»
     setState('enter');
   }
   function engineKind() { return lv.car.id === 'tractor' ? 'tractor' : FIT[lv.car.id][2]; }
@@ -652,7 +652,7 @@
     $('menu').hidden = true;
     audio.speak('Я готовий! Поїхали!');
     document.body.classList.add('playing');
-    openLevel();
+    openLevel(true);
   });
   $('go').addEventListener('click', go);
   $('next').addEventListener('click', function () { audio.sfx('click'); openLevel(); });
