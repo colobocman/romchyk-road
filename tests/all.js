@@ -145,4 +145,14 @@ check('місії: не туди — річ повертається', wrong);
 check('місії: той самий рівень — та сама місія', repeat);
 const silent = Object.values(missions.LIST).map((m) => m.title).filter((x) => !voice[x]);
 if (silent.length) console.log('ще не начитано:', silent.join(' | '));
+// --- журнал для батьків ---
+{
+  const f = (p) => require('fs').readFileSync(require('path').join(__dirname, '..', p), 'utf8');
+  const s = f('js/stats.js');
+  check('журнал: нічого не шле в мережу', !/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|new Image|https?:/.test(s));
+  ['romchyk-road/js/stats.js', 'romchyk-racing/js/stats.js', 'romchyk-game/stats.js', 'romchyk-farm/stats.js'].forEach((p) => {
+    const q = require('path').join(__dirname, '../..', p);
+    if (require('fs').existsSync(q)) check('журнал: однаковий файл у ' + p, require('fs').readFileSync(q, 'utf8') === s);
+  });
+}
 done();

@@ -129,6 +129,7 @@
     audio.sfx('win');
     for (let i = 0; i < 5; i++) spark(200 + i * 150, 140, 16, PARTY);
     progress.level++;
+    if (root.stats) root.stats.level(lv.car.label);
     if (lv.letter) progress.abc++;
     progress.stars += lv.stars.filter(function (s) { return s.got; }).length;
     write(KEY, JSON.stringify(progress));
@@ -204,6 +205,7 @@
       spark(p[0], p[1], 2, GOLD);
       if ((chime += 1) % 4 === 0) audio.star(1 + (trace.pi >> 2) % 6);
       if (trace.done) {
+        if (root.stats) root.stats.answer('letter', lv.letter, true);
         audio.sfx('gift');
         audio.speak('Це буква ' + lv.letter + '!');
         audio.speak(PRAISE[progress.level % 4], true);
