@@ -163,7 +163,8 @@
     if (e.type === 'back') { audio.sfx('pop'); return; }
     spark(e.x, e.y, 16, GOLD);
     audio.star(Math.min(6, e.n));
-    if (mission.type === 'tap') audio.speak(e.n + '!');
+    if (mission.type === 'tap' || mission.sum) audio.speak(e.n + '!');
+    if (e.item && e.item.sign) audio.speak(/\d/.test(e.item.sign) ? e.item.sign + '!' : e.item.sign);
     if (!mission.done) return;
     finger = null;
     mission.finger = null;

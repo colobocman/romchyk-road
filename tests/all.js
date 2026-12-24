@@ -106,7 +106,7 @@ const missions = require('../js/missions.js');
 const solve = (m) => {
   let guard = 0;
   while (!m.done && guard++ < 60) {
-    const it = m.items.find((q) => !q.done), h = m.hint();
+    const it = m.items.find((q) => !q.done && !q.wrong), h = m.hint();
     if (m.type === 'tap') m.move(it.x, it.y, 0, true);
     else if (m.type === 'rub') { m.move(it.x, it.y, 0, true); for (let i = 0; i < 80 && !it.done; i++) m.update(1 / 60, 0); }
     else { m.move(h[0][0], h[0][1], 0, true); m.move(h[1][0], h[1][1], 0); m.up(0); }
@@ -143,6 +143,27 @@ check('місії: проходяться', solved);
 check('місії: без дотиків завершуються самі', helped);
 check('місії: не туди — річ повертається', wrong);
 check('місії: той самий рівень — та сама місія', repeat);
+{
+  const on = (id, r) => missions.create(id, core.CARS.findIndex((c) => c.id === id) + r * 9);
+  for (const r of [3, 4]) { // замок і потяг: кожну деталь — у «чуже» однакове місце
+    const m = on('truck', r);
+    let ok = true, guard = 0;
+    while (!m.done && guard++ < 9) {
+      const it = m.items.find((q) => !q.done), twin = m.homes.filter((h) => !h.full && String(m.plan[h.key].slice(3)) === String(it.shape.slice(3))).pop();
+      m.move(it.x, it.y, 0, true); m.move(twin.x, twin.y, 0); const e = m.up(0);
+      ok = ok && e.type === 'one' && it.x === twin.x && it.y === twin.y;
+    }
+    check('однакові деталі взаємозамінні ' + r, ok && m.done && m.homes.every((h) => h.full));
+  }
+  check('місії до 28-го рівня без зайвого й прикладів', [0, 1, 2].every((r) => !on('bus', r).sum && !on('tractor', r).sign && !on('van', r).homes[0].sign));
+  for (let r = 3; r < 9; r++) {
+    const bus = on('bus', r), tr = on('tractor', r), van = on('van', r), [a, b] = bus.sum.split('+').map(Number);
+    check('автобус: приклад дорівнює місцям ' + r, a > 0 && b > 0 && a + b === bus.total);
+    const bad = tr.items.find((q) => q.wrong);
+    check('трактор: зайве не збирається ' + r, bad && tr.move(bad.x, bad.y, 0, true) === null && !bad.done && tr.items.filter((q) => !q.wrong).length === tr.total);
+    check('бус: знаки різні й збігаються ' + r, new Set(van.homes.map((h) => h.sign)).size === van.homes.length && van.items.every((i) => van.homes.find((h) => h.key === i.key).sign === i.sign));
+  }
+}
 const silent = Object.values(missions.LIST).map((m) => m.title).filter((x) => !voice[x]);
 if (silent.length) console.log('ще не начитано:', silent.join(' | '));
 // --- журнал для батьків ---
