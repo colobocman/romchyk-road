@@ -65,13 +65,22 @@ core.LETTER_ORDER.forEach((l) => {
   all.forEach((s) => s.forEach((p) => tr.touch(p[0] + 12, p[1] - 12)));
   check(l + ': обводиться', tr.done);
 });
-for (let n = 1; n < 90; n += 5) {
+for (let n = 2; n < 90; n += 7) {
   const lv = core.makeLevel(n, 0), d = lv.dots;
   check('камінці ' + n, d.length >= 3 && d.every((q, i) => q.num === d[0].num + i && q.num >= 1 && q.num <= 10));
   check('камінці ' + n + ' не зливаються', d.every((q, i) => !i || q.x - d[i - 1].x > lv.dotR));
 }
-check('види рівнів чергуються', [0, 1, 2, 3, 4].map((n) => core.makeLevel(n, 0).kind).join() === 'gap,dots,letter,hill,island');
-check('збереження: зіпсоване', core.load('{oops').level === 0 && core.load(null).level === 0 && core.load('{"level":-3,"letter":"x"}').level === 0);
+check('види рівнів чергуються', [0, 1, 2, 3, 4, 5, 6].map((n) => core.makeLevel(n, 0).kind).join() === 'gap,letter,dots,hill,letter,island,word');
+check('перші 16 літер — найуживаніші', [...Array(16).keys()].map(core.letterAt).sort().join('') === [...'ОАНИІВРТЕСКЛУДМП'].sort().join(''));
+check('за коло трапляються всі 33 літери', new Set([...Array(50).keys()].map(core.letterAt)).size === 33);
+core.WORDS.forEach((w) => check('слово ' + w[0] + ' з найуживаніших літер', [...w[0]].every((c) => core.POPULAR.includes(c) && voice[c])));
+check('слова довшають', core.WORDS.every((w, i) => !i || w[0].length >= core.WORDS[i - 1][0].length));
+for (let n = 6; n < 7 * 22; n += 7) {
+  const lv = core.makeLevel(n, 0), r = run(core.makeLevel(n, 0), lv.paths);
+  check('слово на рівні ' + n, lv.dots.map((d) => d.ch).join('') === lv.word[0] && r.e === 'win' && lv.dots.every((q, i) => !i || q.x - lv.dots[i - 1].x > lv.dotR));
+}
+check('зірка з літерою: на прірві, підйомі й острові', [0, 3, 5].every((n) => core.makeLevel(n, 2).stars.filter((s) => s.ch === 'М').length === 1));
+check('збереження: зіпсоване', core.load('{oops').level === 0 && core.load(null).level === 0 && core.load('{"level":-3,"abc":"x"}').level === 0);
 check('збереження: читається', core.load('{"level":7,"letter":2,"stars":9}').level === 7);
 
 core.LETTER_ORDER.forEach((l) => audio.voiceParts('Це буква ' + l + '!').forEach((p) => check('запис: ' + p, voice[p])));

@@ -63,12 +63,13 @@
   // --- рівень ---
   function openLevel() {
     if (updateReady) { location.reload(); return; }
-    lv = core.makeLevel(progress.level, progress.letter);
+    lv = core.makeLevel(progress.level, progress.abc);
     theme = THEMES[lv.theme];
     world = core.createWorld(lv);
     world.onStar = function (s) {
       spark(s.x, s.y, 12, GOLD);
       audio.star(lv.stars.filter(function (q) { return q.got; }).length);
+      if (s.ch) audio.speak('Це буква ' + s.ch + '!', true);
     };
     trace = lv.letter ? core.createTrace(lv.letter) : null;
     mission = missions.create(lv.car.id, lv.n);
@@ -92,7 +93,7 @@
   function buttons() {
     const on = state === 'draw' && world.strokes.length > 0;
     $('go').hidden = !on;
-    $('wipe').hidden = !(on && lv.kind !== 'dots');
+    $('wipe').hidden = !(on && !lv.dots.length);
   }
 
   function build() {
@@ -128,7 +129,7 @@
     audio.sfx('win');
     for (let i = 0; i < 5; i++) spark(200 + i * 150, 140, 16, PARTY);
     progress.level++;
-    if (lv.letter) progress.letter++;
+    if (lv.letter) progress.abc++;
     progress.stars += lv.stars.filter(function (s) { return s.got; }).length;
     write(KEY, JSON.stringify(progress));
   }
@@ -191,7 +192,7 @@
       if (!raw) return;
       raw.push(p);
       chime += d;
-      if (chime > 70 && (state === 'draw' || state === 'drive') && lv.kind !== 'dots') {
+      if (chime > 70 && (state === 'draw' || state === 'drive') && !lv.dots.length) {
         chime = 0;
         audio.star(1 + Math.abs(5 - raw.length % 10));
       }
@@ -211,17 +212,18 @@
         setState('draw');
       }
     }
-    if (state === 'draw' && lv.kind === 'dots' && dotI < lv.dots.length) {
+    if (state === 'draw' && lv.dots.length && dotI < lv.dots.length) {
       const d = lv.dots[dotI];
       if (Math.hypot(d.x - p[0], d.y - p[1]) < lv.dotR) {
         d.lit = true;
         dotI++;
         spark(d.x, d.y, 14, GOLD);
         audio.star(Math.min(6, dotI));
-        audio.speak(d.num + '!');
+        audio.speak(d.ch || d.num + '!');
         if (dotI === lv.dots.length) {
           world.addStroke(lv.paths[0]);
           audio.sfx('ding');
+          if (lv.word) { audio.speak(PRAISE[lv.n % 4], true); spark(500, 120, 40, PARTY); }
           raw = null;
           buttons();
         }
@@ -238,7 +240,7 @@
     let len = 0;
     for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     if (len < 25) { tap(pts[0]); return; }
-    if ((state === 'draw' || state === 'drive') && lv.kind !== 'dots') {
+    if ((state === 'draw' || state === 'drive') && !lv.dots.length) {
       world.addStroke(core.fixStroke(pts, lv.platforms));
       audio.sfx('pop');
       buttons();
@@ -491,8 +493,17 @@
       if (d.lit && i) { ctx.beginPath(); ctx.moveTo(lv.dots[i - 1].x, lv.dots[i - 1].y); ctx.lineTo(d.x, d.y); pen('#ffd000', 10); }
       ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7);
       ctx.fillStyle = d.lit ? '#ffd000' : now ? '#43a047' : '#78909c'; ctx.fill(); pen('#fff', 5);
-      text(String(d.num), d.x, d.y + 2, d.num > 9 ? r * 1.05 : r * 1.3, d.lit ? '#7a4f01' : '#fff');
+      text(d.ch || String(d.num), d.x, d.y + 2, !d.ch && d.num > 9 ? r * 1.05 : r * 1.3, d.lit ? '#7a4f01' : '#fff');
     });
+  }
+
+  // Картинка й слово: літери загоряються, коли їх з'єднано.
+  function wordDraw() {
+    const w = lv.word[0], step = 62, x0 = 500 - (w.length * step + 86) / 2, all = dotI === w.length;
+    const y = 118 + (all ? Math.sin(t * 5) * 5 : 0);
+    ctx.fillStyle = '#fffdf2'; art.rr(x0 - 16, y - 54, w.length * step + 118, 108, 28); ctx.fill(); pen(all ? '#43a047' : '#ffb703', 6);
+    text(lv.word[1], x0 + 40, y + 4, 66, '#000');
+    for (let i = 0; i < w.length; i++) text(w[i], x0 + 86 + step * (i + 0.5), y + 4, 58, i < dotI ? '#e63946' : i === dotI ? '#43a047' : '#b4bcc9');
   }
 
   const kit = {
@@ -519,7 +530,7 @@
 
   function hint() {
     if (state !== 'draw' || raw || world.strokes.length && !fails) return;
-    if (lv.kind === 'dots') {
+    if (lv.dots.length) {
       if (dotI >= lv.dots.length || idle < (lv.n < 6 ? 1.5 : 5)) return;
       const from = dotI ? lv.dots[dotI - 1] : { x: lv.platforms[0].x1 - 10, y: lv.platforms[0].y }, to = lv.dots[dotI], k = (t * 0.8) % 1;
       hand(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k);
@@ -544,12 +555,18 @@
     finish();
     world.strokes.forEach(function (s) { road(s, theme.line); });
     if (raw && raw.length > 1 && (state === 'draw' || state === 'drive')) {
-      if (lv.kind === 'dots') { poly(raw); pen('rgba(255,255,255,.7)', 8); } else road(core.smooth(raw, 1), theme.line);
+      if (lv.dots.length) { poly(raw); pen('rgba(255,255,255,.7)', 8); } else road(core.smooth(raw, 1), theme.line);
     }
-    if (lv.kind === 'dots') dotsDraw();
+    if (lv.dots.length) dotsDraw();
     lv.stars.forEach(function (s, i) {
-      if (s.got) return;
-      art.star(s.x, s.y + Math.sin(t * 3 + i) * 4, 21); ctx.fillStyle = '#ffd000'; ctx.fill(); pen('#e08a00', 4);
+      if (s.got || (s.ch && state === 'enter')) return; // на старті там значок місії
+      const y = s.y + Math.sin(t * 3 + i) * 4;
+      if (s.ch) { // зірка з літерою більша, щоб літеру було видно й на телефоні
+        art.star(s.x, y - 14, 46); ctx.fillStyle = '#ffd000'; ctx.fill(); pen('#e08a00', 5);
+        text(s.ch, s.x, y - 10, 40, '#c1121f', '#fff');
+        return;
+      }
+      art.star(s.x, y, 21); ctx.fillStyle = '#ffd000'; ctx.fill(); pen('#e08a00', 4);
     });
     if (!(under && stateT < 0.4)) vehicle();
     hint();
@@ -565,6 +582,7 @@
     ctx.globalAlpha = 1;
   }
   function overlay() {
+    if (lv.word && state !== 'enter') wordDraw();
     if (state === 'win') {
       const got = lv.stars.filter(function (s) { return s.got; }).length;
       for (let i = 0; i < got; i++) {
@@ -572,7 +590,7 @@
         art.star(x, 130, lit ? 40 : 28); ctx.fillStyle = lit ? '#ffd000' : 'rgba(255,255,255,.6)'; ctx.fill(); pen(lit ? '#e08a00' : '#fff', 5);
         if (lit) text(String(i + 1), x, 133, 32, '#7a4f01');
       }
-      if (!got) text('🏆', 500, 130, 84, '#000');
+      if (!got && !lv.word) text('🏆', 500, 130, 84, '#000');
     } else if (state === 'enter') {
       text('Рівень ' + (lv.n + 1), 500, 150, 62, '#fff', '#1d6fb8');
       text(lv.car.label, 500, 212, 34, '#fff', '#1d6fb8');

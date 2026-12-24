@@ -63,8 +63,23 @@
     'Ю': [v(0.05), [[0.05, 0.5], [0.4, 0.5]], arc(0.7, 0.5, 0.3, 0.5, -180, -540)],
     'Я': [[[0.9, 0]].concat(arc(0.5, 0.27, 0.4, 0.27, -90, -270), [[0.9, 0.54]]), v(0.9), [[0.5, 0.54], [0.1, 1]]]
   };
-  // Спершу літери імені й прості форми.
-  core.LETTER_ORDER = 'ОРМАИКЧТСІНЛПГЕВУДБЗХЖШЬЯЮЄЇЙЦЩФҐ'.split('');
+  // Спершу 16 найуживаніших літер (від простих форм), далі рідкісні впереміш із повторенням.
+  core.POPULAR = 'ОАМТНРСІКЛПЕВИДУ'.split('');
+  core.RARE = 'ЯЗЬБГЧЙХЖШЮЦЄЇЩФҐ'.split('');
+  core.LETTER_ORDER = core.POPULAR.concat(core.RARE);
+  core.letterAt = function (i) {
+    const p = core.POPULAR, r = core.RARE;
+    i %= p.length + r.length * 2;
+    if (i < p.length) return p[i];
+    i -= p.length;
+    return i % 2 ? p[(i >> 1) % p.length] : r[i >> 1];
+  };
+  // Слова лише з найуживаніших літер, від коротких до довгих.
+  core.WORDS = [
+    ['КІТ', '🐱'], ['ДІМ', '🏠'], ['СИР', '🧀'], ['ЛЕВ', '🦁'], ['ПЕС', '🐶'], ['КИТ', '🐳'], ['НІС', '👃'], ['ЛИС', '🦊'],
+    ['МАМА', '👩'], ['ТАТО', '👨'], ['СОВА', '🦉'], ['СЛОН', '🐘'], ['ВОДА', '💧'], ['ВОВК', '🐺'],
+    ['ЛІТАК', '✈️'], ['КАВУН', '🍉'], ['ЛИМОН', '🍋'], ['АКУЛА', '🦈'], ['РАКЕТА', '🚀'], ['КОРОВА', '🐮'], ['ДЕРЕВО', '🌳'], ['ТРАКТОР', '🚜']
+  ];
 
   function resample(pts, step) {
     const out = [pts[0]];
@@ -140,15 +155,16 @@
     return path[path.length - 1][1];
   }
 
-  const KINDS = ['gap', 'dots', 'letter', 'hill', 'island'];
+  // Сім видів: не ділиться ні на 6 світів, ні на 9 машин, тож поєднання щоразу інші.
+  const KINDS = ['gap', 'letter', 'dots', 'hill', 'letter', 'island', 'word'];
   core.makeLevel = function (n, letterIndex) {
     const rng = rngOf(n), hard = Math.min(1, n / 20);
     const between = function (a, b) { return a + (b - a) * rng(); };
     const kind = KINDS[n % KINDS.length];
-    const lv = { n: n, kind: kind, theme: core.THEMES[n % core.THEMES.length], car: core.CARS[n % core.CARS.length], stars: [], dots: [], letter: null };
+    const lv = { n: n, kind: kind, theme: core.THEMES[n % core.THEMES.length], car: core.CARS[n % core.CARS.length], stars: [], dots: [], letter: null, word: null };
     let y0 = 390, y1 = 390, a = 340, b = 640, bump = 40;
     if (kind === 'gap') { const g = 230 + 130 * hard; a = 490 - g / 2; b = 490 + g / 2; bump = n ? between(30, 85) : 30; }
-    if (kind === 'dots') { a = 250; b = 740; bump = between(20, 80); y1 = 390 - Math.round(between(-20, 50)); }
+    if (kind === 'dots' || kind === 'word') { a = 250; b = 740; bump = between(20, 80); y1 = 390 - Math.round(between(-20, 50)); }
     if (kind === 'letter') { a = 400; b = 640; y1 = 390 - Math.round(between(0, 40)); bump = 25; }
     if (kind === 'hill') { a = 310; b = 690 - 40 * rng(); y0 = 430; y1 = 430 - Math.round(110 + 80 * hard); bump = 10; }
     lv.platforms = [{ x0: -900, x1: a, y: y0 }, { x0: b, x1: W + 900, y: y1 }];
@@ -159,13 +175,14 @@
     }
     lv.paths = [];
     for (let i = 1; i < lv.platforms.length; i++) lv.paths.push(span(lv.platforms[i - 1], lv.platforms[i], bump));
-    if (kind === 'dots') {
-      const count = Math.min(8, 3 + Math.floor(n / 5));
+    if (kind === 'word') lv.word = core.WORDS[Math.floor(n / KINDS.length) % core.WORDS.length];
+    if (lv.word || kind === 'dots') {
+      const count = lv.word ? lv.word[0].length : Math.min(8, 3 + Math.floor(n / 5));
       const first = 1 + Math.floor(rng() * Math.min(Math.floor(n / 10), 10 - count) + 0.5 * (n >= 10));
       for (let i = 0; i < count; i++) {
         const x = a + (b - a) * (i + 1) / (count + 1);
         const wave = count > 3 ? (i % 2 ? 1 : -1) * Math.min(14, 60 / count) : 0;
-        lv.dots.push({ x: x, y: at(lv.paths[0], x) + wave, num: first + i, lit: false });
+        lv.dots.push({ x: x, y: at(lv.paths[0], x) + wave, num: first + i, ch: lv.word ? lv.word[0][i] : '', lit: false });
       }
       lv.paths[0] = smooth(resample([[a - 14, y0]].concat(lv.dots.map(function (d) { return [d.x, d.y]; }), [[b + 14, y1]]), 12), 3);
       lv.dotR = Math.min(46, (b - a) / (count + 1) * 0.6);
@@ -175,10 +192,12 @@
         const path = lv.paths[kind === 'island' ? (i < 2 ? 0 : 1) : 0];
         const k = kind === 'island' ? (i % 2 + 1) / 3 : (i + 1) / (total + 1);
         const x = path[0][0] + (path[path.length - 1][0] - path[0][0]) * k;
-        lv.stars.push({ x: x, y: at(path, x) - 44, got: false });
+        lv.stars.push({ x: x, y: at(path, x) - 44, got: false, ch: '' });
       }
+      // Одна зірка несе літеру, яку скоро обводитимемо: знайомство без завдання.
+      if (kind !== 'letter') lv.stars[1].ch = core.letterAt(letterIndex || 0);
     }
-    if (kind === 'letter') lv.letter = core.LETTER_ORDER[(letterIndex || 0) % core.LETTER_ORDER.length];
+    if (kind === 'letter') lv.letter = core.letterAt(letterIndex || 0);
     return lv;
   };
 
@@ -346,7 +365,7 @@
 
   // --- прогрес ---
   core.load = function (str) {
-    const p = { level: 0, letter: 0, stars: 0 };
+    const p = { level: 0, abc: 0, stars: 0 }; // abc — скільки літер обведено
     try {
       const d = JSON.parse(str) || {};
       Object.keys(p).forEach(function (k) { if (typeof d[k] === 'number' && d[k] >= 0 && isFinite(d[k])) p[k] = Math.floor(d[k]); });
