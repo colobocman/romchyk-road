@@ -19,7 +19,7 @@ function run(lv, strokes) {
 }
 const bad = { ideal: [], wobbly: [], low: [], back: [], stars: [] };
 let ends = {}, empty = 0;
-for (let n = 0; n < 90; n++) {
+for (let n = 0; n < 160; n++) {
   const mk = () => core.makeLevel(n, n);
   let lv = mk();
   let r = run(lv, lv.paths);
@@ -49,10 +49,10 @@ console.log('каракулі закінчились:', JSON.stringify(ends));
 Object.keys(bad).forEach((k) => { if (bad[k].length) console.log(k, bad[k].length, bad[k].slice(0, 14).join(' ')); });
 check('рівна дорога завжди доїжджає', !bad.ideal.length);
 check('на ній усі зірки', !bad.stars.length);
-check('тремтлива рука: не менш як 97% доїжджає', bad.wobbly.length <= 90 * 6 * 0.03);
-check('низька пряма теж міст', bad.low.length <= 2);
+check('тремтлива рука: не менш як 97% доїжджає', bad.wobbly.length <= 160 * 6 * 0.03);
+check('низька пряма теж міст', bad.low.length <= 4);
 check('намальовано справа наліво', !bad.back.length);
-check('без дороги машинка падає у воду', empty === 90);
+check('без дороги машинка падає у воду', empty === 160);
 check('каракулі завжди чимось закінчуються', !ends.NaN && !ends['вічність']);
 
 check('33 літери: порядок і форми збігаються', core.LETTER_ORDER.length === 33 && new Set(core.LETTER_ORDER).size === 33 && core.LETTER_ORDER.every((l) => core.LETTERS[l]));
@@ -65,15 +65,22 @@ core.LETTER_ORDER.forEach((l) => {
   all.forEach((s) => s.forEach((p) => tr.touch(p[0] + 12, p[1] - 12)));
   check(l + ': обводиться', tr.done);
 });
-for (let n = 2; n < 90; n += 7) {
+for (let n = 2; n < 160; n += 7) {
   const lv = core.makeLevel(n, 0), d = lv.dots;
-  check('камінці ' + n, d.length >= 3 && d.every((q, i) => q.num === d[0].num + i && q.num >= 1 && q.num <= 10));
+  check('камінці ' + n, d.length >= 3 && d.every((q, i) => q.num === d[0].num + i * (d[1].num - d[0].num) && q.num >= 1 && q.num <= 10));
   check('камінці ' + n + ' не зливаються', d.every((q, i) => !i || q.x - d[i - 1].x > lv.dotR));
 }
 check('види рівнів чергуються', [0, 1, 2, 3, 4, 5, 6].map((n) => core.makeLevel(n, 0).kind).join() === 'gap,letter,dots,hill,letter,island,word');
 check('перші 16 літер — найуживаніші', [...Array(16).keys()].map(core.letterAt).sort().join('') === [...'ОАНИІВРТЕСКЛУДМП'].sort().join(''));
 check('за коло трапляються всі 33 літери', new Set([...Array(50).keys()].map(core.letterAt)).size === 33);
 core.WORDS.forEach((w) => check('слово ' + w[0] + ' з найуживаніших літер', [...w[0]].every((c) => core.POPULAR.includes(c) && voice[c])));
+check('після 21-го рівня нові перешкоди', core.makeLevel(21, 0).kind === 'peak' && core.makeLevel(26, 0).kind === 'twin' && core.makeLevel(28, 0).kind === 'gap');
+check('до 21-го їх немає', [...Array(21).keys()].every((n) => !/peak|twin/.test(core.makeLevel(n, 0).kind) && !core.makeLevel(n, 0).plain));
+check('лічба назад і через один', core.makeLevel(23, 0).dots.map((d) => d.num).join() === '7,6,5,4,3,2,1' && core.makeLevel(30, 0).dots.map((d) => d.num).join() === '2,4,6,8,10');
+for (let n = 41; n < 160; n += 7) {
+  const lv = core.makeLevel(n, 0);
+  check('зайві літери ' + n, lv.decoys.length > 0 && lv.decoys.every((d) => d.ch && !lv.word[0].includes(d.ch) && d.y > 185 && lv.dots.every((q) => Math.hypot(q.x - d.x, q.y - d.y) > 56)));
+}
 check('слова довшають', core.WORDS.every((w, i) => !i || w[0].length >= core.WORDS[i - 1][0].length));
 for (let n = 6; n < 7 * 22; n += 7) {
   const lv = core.makeLevel(n, 0), r = run(core.makeLevel(n, 0), lv.paths);

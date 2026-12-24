@@ -487,9 +487,14 @@
   }
 
   function dotsDraw() {
+    if (dotI < lv.dots.length && state !== 'enter') lv.decoys.forEach(function (d) {
+      const r = Math.min(27, lv.dotR * 0.62);
+      ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7); ctx.fillStyle = '#78909c'; ctx.fill(); pen('#fff', 5);
+      text(d.ch, d.x, d.y + 2, r * 1.3, '#fff');
+    });
     lv.dots.forEach(function (d, i) {
       if (dotI === lv.dots.length) return;
-      const now = i === dotI, r = Math.min(27, lv.dotR * 0.62) * (now ? 1.12 + Math.sin(t * 7) * 0.1 : 1);
+      const now = i === dotI && (!lv.plain || idle > 5), r = Math.min(27, lv.dotR * 0.62) * (now ? 1.12 + Math.sin(t * 7) * 0.1 : 1);
       if (d.lit && i) { ctx.beginPath(); ctx.moveTo(lv.dots[i - 1].x, lv.dots[i - 1].y); ctx.lineTo(d.x, d.y); pen('#ffd000', 10); }
       ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7);
       ctx.fillStyle = d.lit ? '#ffd000' : now ? '#43a047' : '#78909c'; ctx.fill(); pen('#fff', 5);
