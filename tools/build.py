@@ -5,17 +5,22 @@ import json, os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 src = open('../romchyk-racing/js/voice-data.js', encoding='utf-8').read()
 data = json.JSONDecoder().raw_decode(src[src.index('root.voiceData = ') + 17:])[0]
-keys = list('АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЮЯЬ') + [f'{i}!' for i in range(1, 11)] + [
-    'Це буква', 'Це', 'Молодець!', 'Супер!', 'Чудово!', 'Так тримати!', 'Оце швидкість!', 'Ой, спробуй ще!',
-    'Майже! Спробуй ще раз!', 'Я готовий! Поїхали!', 'Руш!', 'Червона гоночна', 'Поліцейська машина',
-    'Пожежна машина', 'Трактор', 'Автобус', 'Вантажівка']
-out = {k: data[k] for k in keys}
 new = json.load(open('../romchyk-racing/tools/voice/extra.json', encoding='utf-8'))
-sys.dont_write_bytecode = True
-sys.path.insert(0, '../romchyk-racing/tools/voice')
-import extra
-for k in extra.TAKES['T1'][26:] + extra.TAKES['T2'][:21]:
-    out[k[:-1] if k in ('Мотоцикл!', 'Чорний бус!', 'Самокат!') else k] = new[k]
+core, main, missions = [open('js/' + f, encoding='utf-8').read() for f in ('core.js', 'main.js', 'missions.js')]
+words = re.findall(r"\['([А-ЯІЇЄҐ]+)', '[^']+'(?:, '([^']+)')?\]", core[core.index('core.WORDS'):core.index('core.wordKey')])
+keys = list('АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЮЯЬ') + [f'{i}!' for i in range(1, 11)] + [f'{i}?' for i in range(1, 10)] + [
+    f'{i} плюс' for i in range(1, 10)] + [f'{i} мінус' for i in range(2, 11)] + ['Скільки буде', 'Це буква', 'Це'] + [
+    k or w[0] + w[1:].lower() + '!' for w, k in words] + re.findall(r"label: '([^']+)'", core) + re.findall(r"title: '([^']+)'", missions)
+keys += re.findall(r"'([А-ЯІЇЄҐ][а-яіїєґ ][^']*(?:!|\?|\.\.\.))'", main)
+SAME = {'Мотоцикл': 'Мотоцикл!', 'Чорний бус': 'Чорний бус!', 'Самокат': 'Самокат!'}  # записано лише зі знаком оклику
+out, miss = {}, []
+for k in dict.fromkeys(keys):
+    q = SAME.get(k, k)
+    if q in data: out[k] = data[q]
+    elif q in new: out[k] = new[q]
+    else: miss.append(k)
+if miss: print('ще не начитано:', ' | '.join(miss))
+print('фраз', len(out))
 open('js/voice-data.js', 'w', encoding='utf-8').write(
     '// Згенеровано tools/build.py: записи голосу з «Ромчика-Гонщика».\n(function (root) {\n  root.voiceData = '
     + json.dumps(out, ensure_ascii=False, separators=(',', ':'))

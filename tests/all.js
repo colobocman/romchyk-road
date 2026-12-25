@@ -24,13 +24,13 @@ for (let n = 0; n < 160; n++) {
   let lv = mk();
   let r = run(lv, lv.paths);
   if (r.e !== 'win') bad.ideal.push(n + ':' + r.e + (r.w ? '@' + Math.round(r.w.x()) : ''));
-  else if (lv.stars.some((s) => !s.got)) bad.stars.push(n);
+  else if (lv.stars.some((s) => !s.got && !s.hid)) bad.stars.push(n);
   for (let k = 0; k < 6; k++) {
     lv = mk(); // рука тремтить, кінці не дістають краю або залазять на землю
     r = run(lv, lv.paths.map((p) => { const dy = (rnd() - 0.5) * 60; const cut = Math.floor(rnd() * 3); return p.slice(cut, p.length - cut).map((q) => [q[0] + (rnd() - 0.5) * 14, q[1] + dy + (rnd() - 0.5) * 22]); }));
     if (r.e !== 'win') bad.wobbly.push(n + ':' + r.e + (r.w ? '@' + Math.round(r.w.x()) : ''));
   }
-  lv = mk(); // одна пряма низько, нижче за береги
+  lv = mk(); lv.clouds = []; // одна пряма низько, нижче за береги
   r = run(lv, [[[60, 470], [940, 470]]]);
   if (r.e !== 'win') bad.low.push(n + ':' + r.e + (r.w ? '@' + Math.round(r.w.x()) : ''));
   lv = mk(); // намалював справа наліво
@@ -65,28 +65,38 @@ core.LETTER_ORDER.forEach((l) => {
   all.forEach((s) => s.forEach((p) => tr.touch(p[0] + 12, p[1] - 12)));
   check(l + ': обводиться', tr.done);
 });
-for (let n = 2; n < 160; n += 7) {
-  const lv = core.makeLevel(n, 0), d = lv.dots;
-  check('камінці ' + n, d.length >= 3 && d.every((q, i) => q.num === d[0].num + i * (d[1].num - d[0].num) && q.num >= 1 && q.num <= 10));
-  check('камінці ' + n + ' не зливаються', d.every((q, i) => !i || q.x - d[i - 1].x > lv.dotR));
+const cols = (lv) => lv.dots.map((d, i) => [d].concat(lv.decoys.filter((q) => q.col === i)));
+for (let n = 0; n < 200; n++) {
+  const lv = core.makeLevel(n, n);
+  lv.paths.forEach((p) => check('хмара не на підказаній дорозі ' + n, !core.zapped(lv, core.fixStroke(p, lv.platforms))));
+  if (lv.kind === 'storm') { // пряма дорога хоч через одну хмару не проходить
+    const a = lv.platforms[0], b = lv.platforms[1], line = core.resample([[a.x1, a.y], [b.x0, b.y]], 8);
+    if (n === 0) check('перша хмара стоїть на прямій', !!core.zapped(lv, line));
+    check('хмари ' + n, lv.clouds.length >= 1 && lv.clouds.every((c) => c.x - c.r > a.x1 + 20 && c.x + c.r < b.x0 - 20));
+  }
+  if (!lv.dots.length) continue;
+  const nums = lv.dots.map((d) => Number(d.v));
+  check('бульбашки в межах екрана ' + n, lv.dots.concat(lv.decoys).every((d) => d.y - lv.r > 180 && d.y + lv.r < core.WATER && d.x > 230 && d.x < 770));
+  check('у колонці всі різні ' + n, cols(lv).every((c) => new Set(c.map((d) => d.v)).size === c.length && c.every((p, i) => c.every((q, j) => i === j || Math.abs(p.y - q.y) > lv.r * 2))));
+  check('зірка за кожну відповідь ' + n, lv.stars.length === lv.dots.filter((d) => d.open).length && lv.stars.length > 1);
+  lv.dots.forEach((d, i) => { check('влучання ' + n, core.touchDot(lv, i, d.x, d.y).good === d); cols(lv)[i].slice(1).forEach((q) => check('хибна ' + n, core.touchDot(lv, i, q.x, q.y).bad === q)); });
+  if (lv.kind === 'steps') check('ряд чисел ' + n, nums.every((v, i) => v >= 1 && v <= 50 && (!i || v - nums[i - 1] === core.STEPS[lv.lap % 9])) && !lv.dots[0].open && !lv.dots[1].open);
+  if (lv.kind === 'spell') check('слово ' + n, lv.dots.map((d) => d.v).join('') === lv.word[0]);
+  if (lv.kind === 'sums') lv.dots.forEach((d) => {
+    const parts = d.q.replace('?', d.v).replace('−', '-').split('=');
+    const value = (x) => x.split('+').reduce((sum, y) => sum + y.split('-').reduce((m, z, i) => i ? m - Number(z) : Number(z), 0), 0);
+    check('приклад ' + d.q, value(parts[0]) === (parts[1] ? value(parts[1]) : Number(d.v)) && Number(d.v) > 0 && Number(d.v) <= 20);
+    (d.say || []).forEach((p) => check('запис: ' + p, voice[p]));
+  });
 }
-check('види рівнів чергуються', [0, 1, 2, 3, 4, 5, 6].map((n) => core.makeLevel(n, 0).kind).join() === 'gap,letter,dots,hill,letter,island,word');
+check('види рівнів чергуються', core.KINDS.every((k, n) => core.makeLevel(n, 0).kind === k));
+for (let i = 0; i < 50; i++) {
+  const k = core.makeLevel(2, i).pick, l = core.letterAt(i);
+  if (k) check('бракує літери ' + l, k.word[0][k.at] === l && k.opts.length === 3 && k.opts.filter((c) => k.word[0].includes(c)).join() === l);
+}
 check('перші 16 літер — найуживаніші', [...Array(16).keys()].map(core.letterAt).sort().join('') === [...'ОАНИІВРТЕСКЛУДМП'].sort().join(''));
 check('за коло трапляються всі 33 літери', new Set([...Array(50).keys()].map(core.letterAt)).size === 33);
-core.WORDS.forEach((w) => check('слово ' + w[0] + ' з найуживаніших літер', [...w[0]].every((c) => core.POPULAR.includes(c) && voice[c])));
-check('після 21-го рівня нові перешкоди', core.makeLevel(21, 0).kind === 'peak' && core.makeLevel(26, 0).kind === 'twin' && core.makeLevel(28, 0).kind === 'gap');
-check('до 21-го їх немає', [...Array(21).keys()].every((n) => !/peak|twin/.test(core.makeLevel(n, 0).kind) && !core.makeLevel(n, 0).plain));
-check('лічба назад і через один', core.makeLevel(23, 0).dots.map((d) => d.num).join() === '7,6,5,4,3,2,1' && core.makeLevel(30, 0).dots.map((d) => d.num).join() === '2,4,6,8,10');
-for (let n = 41; n < 160; n += 7) {
-  const lv = core.makeLevel(n, 0);
-  check('зайві літери ' + n, lv.decoys.length > 0 && lv.decoys.every((d) => d.ch && !lv.word[0].includes(d.ch) && d.y > 185 && lv.dots.every((q) => Math.hypot(q.x - d.x, q.y - d.y) > 56)));
-}
-check('слова довшають', core.WORDS.every((w, i) => !i || w[0].length >= core.WORDS[i - 1][0].length));
-for (let n = 6; n < 7 * 22; n += 7) {
-  const lv = core.makeLevel(n, 0), r = run(core.makeLevel(n, 0), lv.paths);
-  check('слово на рівні ' + n, lv.dots.map((d) => d.ch).join('') === lv.word[0] && r.e === 'win' && lv.dots.every((q, i) => !i || q.x - lv.dots[i - 1].x > lv.dotR));
-}
-check('зірка з літерою: на прірві, підйомі й острові', [0, 3, 5].every((n) => core.makeLevel(n, 2).stars.filter((s) => s.ch === 'М').length === 1));
+check('зірка з літерою: у грозу й на островах', [0, 4].every((n) => core.makeLevel(n, 2).stars.filter((s) => s.ch === 'М').length === 1));
 check('збереження: зіпсоване', core.load('{oops').level === 0 && core.load(null).level === 0 && core.load('{"level":-3,"abc":"x"}').level === 0);
 check('збереження: читається', core.load('{"level":7,"letter":2,"stars":9}').level === 7);
 
@@ -106,7 +116,7 @@ const missions = require('../js/missions.js');
 const solve = (m) => {
   let guard = 0;
   while (!m.done && guard++ < 60) {
-    const it = m.items.find((q) => !q.done && !q.wrong), h = m.hint();
+    const it = m.items.find((q) => !q.done && !q.wrong && m.turn(q)), h = m.hint();
     if (m.type === 'tap') m.move(it.x, it.y, 0, true);
     else if (m.type === 'rub') { m.move(it.x, it.y, 0, true); for (let i = 0; i < 80 && !it.done; i++) m.update(1 / 60, 0); }
     else { m.move(h[0][0], h[0][1], 0, true); m.move(h[1][0], h[1][1], 0); m.up(0); }
@@ -145,7 +155,7 @@ check('місії: не туди — річ повертається', wrong);
 check('місії: той самий рівень — та сама місія', repeat);
 {
   const on = (id, r) => missions.create(id, core.CARS.findIndex((c) => c.id === id) + r * 9);
-  for (const r of [3, 4]) { // замок і потяг: кожну деталь — у «чуже» однакове місце
+  for (const r of [0, 1]) { // замок і потяг: кожну деталь — у «чуже» однакове місце
     const m = on('truck', r);
     let ok = true, guard = 0;
     while (!m.done && guard++ < 9) {
@@ -155,13 +165,23 @@ check('місії: той самий рівень — та сама місія',
     }
     check('однакові деталі взаємозамінні ' + r, ok && m.done && m.homes.every((h) => h.full));
   }
-  check('місії до 28-го рівня без зайвого й прикладів', [0, 1, 2].every((r) => !on('bus', r).sum && !on('tractor', r).sign && !on('van', r).homes[0].sign));
-  for (let r = 3; r < 9; r++) {
-    const bus = on('bus', r), tr = on('tractor', r), van = on('van', r), [a, b] = bus.sum.split('+').map(Number);
-    check('автобус: приклад дорівнює місцям ' + r, a > 0 && b > 0 && a + b === bus.total);
-    const bad = tr.items.find((q) => q.wrong);
-    check('трактор: зайве не збирається ' + r, bad && [0, 60].every((pad) => tr.move(bad.x, bad.y, pad, true).type === 'back') && tr.count === 0 && !bad.done && tr.items.filter((q) => !q.wrong).length === tr.total);
-    check('бус: знаки різні й збігаються ' + r, new Set(van.homes.map((h) => h.sign)).size === van.homes.length && van.items.every((i) => van.homes.find((h) => h.key === i.key).sign === i.sign));
+  const value = (x) => (x.includes('+') ? x.split('+').reduce((a, b) => a + +b, 0) : x.split('−').reduce((a, b) => a - b));
+  for (let r = 0; r < 12; r++) {
+    const bus = on('bus', r), tr = on('tractor', r), van = on('van', r);
+    check('автобус: приклад дорівнює місцям ' + r, value(bus.sum) === bus.total && bus.total < bus.items.length);
+    const bad = tr.items.filter((q) => q.wrong);
+    check('трактор: зайве не збирається ' + r, bad.length && [0, 60].every((pad) => tr.move(bad[0].x, bad[0].y, pad, true).type === 'back') && tr.count === 0 && tr.items.filter((q) => !q.wrong).length === tr.total);
+    if (tr.goal) check('трактор: приклади ' + r, tr.items.every((q) => (value(q.sum) === tr.goal) === !q.wrong && q.sum.split('+').every((x) => +x > 0 && +x < 10)));
+    check('бус: посилка підходить одному будинку ' + r, new Set(van.homes.map((h) => h.sign)).size === 4 && van.items.every((i) => {
+      const h = van.homes.find((q) => q.key === i.key).sign;
+      return h === i.say && (/\d/.test(h) ? value(i.sign) === +h : i.sign.toUpperCase() === h);
+    }));
+    for (const id of ['firetruck', 'scooter']) {
+      const m = on(id, r), nums = m.items.map((q) => q.num), last = m.items.find((q) => q.num === Math.max(...nums));
+      check(id + ': різні числа до 50 ' + r, new Set(nums).size === nums.length && nums.every((v) => v > 0 && v <= 50));
+      m.move(last.x, last.y, 0, true); for (let i = 0; i < 120; i++) m.update(1 / 60, 0);
+      check(id + ': найбільше число чекає ' + r, !last.done && last.left === last.need);
+    }
   }
 }
 { // вузький екран: запас влучання 60, але точно на чужого — не зараховуємо
@@ -182,7 +202,7 @@ check('злиття прогресу: стара вкладка не стира�
 const silent = Object.values(missions.LIST).map((m) => m.title).filter((x) => !voice[x]);
 check('усі місії озвучено: ' + silent.join(' | '), !silent.length);
 check('усі машини озвучено', core.CARS.every((c) => voice[c.label]));
-check('усі слова озвучено', core.WORDS.every((w) => { const x = w[0][0] + w[0].slice(1).toLowerCase(); return voice[x + '!'] || voice[x]; }));
+check('усі слова озвучено', core.WORDS.every((w) => voice[core.wordKey(w)]));
 // --- журнал для батьків ---
 {
   const f = (p) => require('fs').readFileSync(require('path').join(__dirname, '..', p), 'utf8');

@@ -24,7 +24,9 @@
   const ROCKET = [['rect', 690, 330, 110, 240, '#eceff1'], ['triangle', 690, 160, 112, 100, '#e53935'], ['circle', 690, 285, 62, 62, '#4fc3f7'], ['square', 690, 415, 60, 60, '#ffb300']];
   const CASTLE = [['square', 700, 385, 150, 170, '#b0bec5'], ['rect', 605, 355, 64, 230, '#90a4ae'], ['rect', 795, 355, 64, 230, '#90a4ae'], ['triangle', 605, 200, 90, 84, '#8e24aa'], ['triangle', 795, 200, 90, 84, '#8e24aa'], ['circle', 700, 355, 60, 60, '#ffd54f']];
   const TRAIN = [['rect', 690, 380, 300, 90, '#e53935'], ['square', 790, 285, 100, 100, '#1e88e5'], ['rect', 610, 290, 44, 90, '#fdd835'], ['circle', 600, 440, 76, 76, '#455a64'], ['circle', 780, 440, 76, 76, '#455a64']];
-  const PLANS = [HOUSE, ROCKET, HOUSE, CASTLE, TRAIN, ROCKET];
+  const SHIP = [['rect', 690, 420, 300, 70, '#6d4c41'], ['rect', 690, 290, 18, 190, '#8d6e63'], ['triangle', 760, 280, 110, 150, '#e53935'], ['triangle', 625, 300, 90, 110, '#fdd835'], ['circle', 620, 420, 40, 40, '#81d4fa'], ['circle', 760, 420, 40, 40, '#81d4fa']];
+  const ROBOT = [['square', 690, 330, 130, 130, '#90a4ae'], ['square', 690, 215, 84, 84, '#4fc3f7'], ['rect', 595, 325, 44, 110, '#ffb300'], ['rect', 785, 325, 44, 110, '#ffb300'], ['rect', 655, 435, 46, 70, '#546e7a'], ['rect', 725, 435, 46, 70, '#546e7a'], ['circle', 690, 330, 56, 56, '#e53935']];
+  const PLANS = [CASTLE, TRAIN, SHIP, ROBOT, HOUSE, ROCKET];
   const LETTERS = 'ОАМТНРСІКЛПЕВИДУ'.split('');
   const FLOOR = missions.FLOOR = 470;
 
@@ -35,39 +37,62 @@
     return a;
   }
 
-  // З четвертого кола (hard) робота не лише довша, а й потребує подумати: літери, приклади, зайве.
+  // Робота на фініші завжди потребує подумати: приклади, порядок чисел, великі й малі літери, зайве.
   // round — котрий раз ця машина вже виходить на місію: щоразу трохи більше роботи.
+  // order — числа за зростанням: працює лише найменше з решти.
+  function numbers(k, round, rng) { // різні числа до 50, перемішані
+    const step = [1, 0, 5, 2][round % 4], list = [];
+    const from = step === 5 ? 5 : 3 + Math.floor(rng() * (50 - (step || 6) * k - 3));
+    for (let i = 0; i < k; i++) list.push(step ? from + i * step : from + i * 6 + Math.floor(rng() * 5));
+    return shuffled(list, rng);
+  }
   missions.create = function (id, n) {
-    const rng = rngOf(n), round = Math.floor(n / 9), hard = round > 2, def = LIST[id], items = [];
+    const rng = rngOf(n), round = Math.floor(n / 9), def = LIST[id], items = [];
     const m = { id: id, n: n, type: def.type, icon: def.icon, title: def.title, items: items, count: 0, total: 0, idle: 0, held: null, finger: null, done: false, homes: [] };
     const spots = function (list, k) { return shuffled(list, rng).slice(0, k); };
     if (id === 'car') {
-      spots([[380, 370], [470, 330], [560, 280], [640, 340], [470, 400], [560, 400], [700, 390]], Math.min(7, 5 + round))
-        .forEach(function (p) { items.push({ x: p[0], y: p[1], need: hard ? 1 : 0.7, r: 48 + rng() * 14 }); });
+      spots([[380, 370], [470, 330], [560, 280], [640, 340], [470, 400], [560, 400], [700, 390]], 7)
+        .forEach(function (p) { items.push({ x: p[0], y: p[1], need: 1, r: 48 + rng() * 14 }); });
     } else if (id === 'firetruck') {
       m.windows = [[640, 190], [770, 190], [640, 310], [770, 310], [900, 190], [900, 310]];
-      spots(m.windows, Math.min(6, 4 + round)).forEach(function (p) { items.push({ x: p[0], y: p[1], need: hard ? 1.3 : 0.9 }); });
+      const k = Math.min(6, 4 + round), nums = numbers(k, round, rng);
+      m.order = true;
+      spots(m.windows, k).forEach(function (p, i) { items.push({ x: p[0], y: p[1], need: 1.1, num: nums[i] }); });
     } else if (id === 'scooter') {
-      const k = Math.min(8, 4 + round);
-      for (let i = 0; i < k; i++) items.push({ x: 370 + i * (560 / (k - 1)), y: FLOOR - 40 - (i % 2) * 40, need: 0.8, pic: FLOWERS[(i + n) % FLOWERS.length] });
+      const k = Math.min(7, 5 + round), nums = numbers(k, round + 1, rng);
+      m.order = true;
+      for (let i = 0; i < k; i++) items.push({ x: 370 + i * (560 / (k - 1)), y: FLOOR - 40 - (i % 2) * 40, need: 0.8, num: nums[i], pic: FLOWERS[(i + n) % FLOWERS.length] });
     } else if (id === 'police') {
-      spots([[420, 380], [560, 400], [700, 370], [850, 395]], hard ? 4 : 2).forEach(function (p, i) { items.push({ x: p[0], y: p[1], need: 0.55, breed: i, pic: ['', '', '🐱', '🐰'][i] }); });
-      m.beam = hard ? 96 : 118;
+      spots([[420, 380], [560, 400], [700, 370], [850, 395]], 4).forEach(function (p, i) { items.push({ x: p[0], y: p[1], need: 0.55, breed: i, pic: ['', '', '🐱', '🐰'][i] }); });
+      m.beam = Math.max(78, 100 - round * 5);
       m.others = [[490, 230, '🦉'], [640, 280, '🦇'], [780, 220, '🦉']].map(function (p) { return { x: p[0], y: p[1], pic: p[2] }; });
     } else if (id === 'tractor') {
-      const k = Math.min(10, 4 + round * 2 + n % 3);
       m.crop = CROPS[round % CROPS.length];
-      const other = CROPS[(round + 2) % CROPS.length], all = hard ? 10 : k, good = hard ? 4 + n % 4 : k;
+      const other = CROPS[(round + 2) % CROPS.length], all = 10, good = 4 + n % 3;
       const kinds = shuffled(Array.from({ length: all }, function (_, i) { return i >= good; }), rng); // true — зайве, не збираємо
-      m.sign = hard;
-      if (hard) m.icon = m.crop;
-      for (let i = 0; i < all; i++) items.push({ x: 410 + (i % 5) * 120 + (i > 4 ? 40 : 0), y: i > 4 ? 335 : 435, wrong: kinds[i], pic: kinds[i] ? other : m.crop });
+      const goal = m.goal = round % 3 === 2 ? 0 : Math.min(15, 7 + round + Math.floor(rng() * 3)); // збираємо все, що дорівнює цьому числу
+      m.sign = true;
+      const used = {};
+      for (let i = 0; i < all; i++) {
+        let sum = '', v = goal, a = 0;
+        if (goal) {
+          let guard = 0;
+          do {
+            v = kinds[i] ? goal + [1, -1, 2, -2, 3][Math.floor(rng() * 5)] : goal;
+            a = Math.max(1, v - 9) + Math.floor(rng() * (Math.min(9, v - 1) - Math.max(1, v - 9) + 1));
+            sum = a + '+' + (v - a);
+          } while (used[sum] && guard++ < 40);
+          used[sum] = 1;
+        }
+        items.push({ x: 405 + (i % 5) * 122 + (i > 4 ? 36 : 0), y: i > 4 ? 325 : 435, wrong: kinds[i], sum: sum, pic: goal || !kinds[i] ? m.crop : other });
+      }
       m.total = good;
     } else if (id === 'bus') {
-      const k = Math.min(6, 3 + round), all = Math.min(7, k + 2);
+      const k = 3 + (n / 9 * 5 | 0) % 4, all = 7;
       for (let i = 0; i < all; i++) items.push({ x: 490 + i * (450 / (all - 1)), y: FLOOR - 70, shirt: COLORS[i % 4] });
       m.total = k;
-      if (hard) { const a = 1 + Math.floor(rng() * (k - 1)); m.sum = a + '+' + (k - a); } // замість числа — приклад
+      const a = round % 2 ? k + 2 + Math.floor(rng() * 6) : 1 + Math.floor(rng() * (k - 1)); // замість числа — приклад
+      m.sum = round % 2 ? a + '−' + (a - k) : a + '+' + (k - a);
     } else if (id === 'truck') {
       m.plan = PLANS[round % PLANS.length];
       const c = m.plan.length, places = shuffled(m.plan.map(function (_, i) { return [c > 4 ? 62 + i * 92 : 90 + i * 125, 505]; }), rng);
@@ -76,18 +101,26 @@
         items.push({ x: places[i][0], y: places[i][1], key: i, shape: q });
       });
     } else if (id === 'van') {
-      const k = Math.min(4, 3 + round), signs = !hard ? null : round % 2 ? shuffled(LETTERS, rng) : shuffled('123456789'.split(''), rng), order = shuffled([0, 1, 2, 3].slice(0, k), rng);
+      // На будиночку — відповідь чи велика літера, на посилці — приклад чи маленька.
+      const k = 4, mode = round % 3, order = shuffled([0, 1, 2, 3], rng);
+      const homes = mode === 1 ? shuffled('АБВГДЕРІ'.split(''), rng).slice(0, k) : shuffled([5, 6, 7, 8, 9, 10, 11, 12, 13].slice(0, 6 + Math.min(3, round)), rng).slice(0, k);
+      const parcels = homes.map(function (h) {
+        if (mode === 1) return h.toLowerCase();
+        const b = 2 + Math.floor(rng() * 3);
+        return mode ? (h + b) + '−' + b : (h - b) + '+' + b;
+      });
       for (let i = 0; i < k; i++) {
-        m.homes.push({ x: 450 + i * (440 / (k - 1)), y: 330, key: order[i], sign: signs && signs[order[i]] });
-        items.push({ x: 380 + i * 130, y: 505, key: i, sign: signs && signs[i] });
+        m.homes.push({ x: 440 + i * 153, y: 330, key: order[i], sign: String(homes[order[i]]) });
+        items.push({ x: 380 + i * 145, y: 505, key: i, sign: parcels[i], say: String(homes[i]) });
       }
     } else if (id === 'moto') {
-      const who = shuffled([0, 1].concat(shuffled([2, 3, 4], rng).slice(0, Math.min(3, 1 + round - (round > 1 && !hard ? 1 : 0)))), rng);
+      const who = shuffled([0, 1].concat(shuffled([2, 3, 4], rng).slice(0, 3)), rng);
       who.forEach(function (w, i) { m.homes.push({ x: 440 + i * (460 / (who.length - 1)), y: 380, key: w, who: FOOD[w][0] }); });
       shuffled(who, rng).forEach(function (w, i) { items.push({ x: 380 + i * 140, y: 512, key: w, pic: FOOD[w][1] }); });
     }
     items.forEach(function (it) { it.hx = it.x; it.hy = it.y; it.left = it.need || 0; it.done = false; it.t = 0; });
     m.total = m.total || items.length;
+    const turn = m.turn = function (it) { return !m.order || !items.some(function (q) { return !q.done && q.num < it.num; }); };
 
     function finish(it) {
       it.done = true; it.t = 0;
@@ -154,17 +187,17 @@
       if (m.done) return null;
       if (m.type === 'rub' && m.finger) {
         const it = at(m.finger[0], m.finger[1], 72 + pad);
-        if (it) { it.left -= dt; m.idle = 0; if (it.left <= 0) e = finish(it); }
+        if (it && turn(it)) { it.left -= dt; m.idle = 0; if (it.left <= 0) e = finish(it); }
       }
-      if (!e && m.idle > 14) { // задумався надовго — гра показує одну відповідь сама
-        const it = items.filter(function (q) { return !q.done && !q.wrong; })[0];
+      if (!e && m.idle > (m.order ? 20 : 25)) { // задумався надовго — гра показує одну відповідь сама
+        const it = items.filter(function (q) { return !q.done && !q.wrong && turn(q); })[0];
         e = m.type === 'drag' ? place(it) : finish(it);
       }
       return e;
     };
     // Куди показати рукою: звідки й куди.
     m.hint = function () {
-      const it = items.filter(function (q) { return !q.done && !q.wrong; })[0];
+      const it = items.filter(function (q) { return !q.done && !q.wrong && turn(q); })[0];
       if (!it || m.done) return null;
       const h = m.type === 'drag' ? home(it) : it;
       return [[it.x, it.y], [h.x, h.y]];
@@ -208,6 +241,12 @@
   // Зібране летить у машину й там зникає.
   function fly(it, tx, ty) { const e = Math.min(1, it.t / 0.5); return e >= 1 ? null : [it.hx + (tx - it.hx) * e, it.hy + (ty - it.hy) * e - Math.sin(e * Math.PI) * 120, 1 - e * 0.5]; }
 
+  // Табличка з числом біля вогню чи квітки.
+  function tag(k, x, y, num, on) {
+    k.ctx.beginPath(); k.ctx.arc(x, y, 25, 0, 7); k.ctx.fillStyle = on ? '#43a047' : '#fff'; k.ctx.fill(); k.pen(on ? '#fff' : '#ff8f00', 4);
+    k.text(String(num), x, y + 2, 28, on ? '#fff' : '#263238');
+  }
+
   const DRAW = {
     car: function (m, k) {
       k.car(540, FLOOR, 3.3);
@@ -239,6 +278,7 @@
         if (safe) { if (it) pic(k, '😺', w[0], w[1] + 4, 46); return; }
         const s = 0.45 + 0.55 * it.left / it.need;
         pic(k, '🔥', w[0] + Math.sin(k.t * 11 + w[0]) * 3, w[1] - 6 - 12 * s, 92 * s * (1 + Math.sin(k.t * 13 + w[1]) * 0.07));
+        tag(k, w[0], w[1] + 24, it.num, it.left < it.need);
       });
       k.car(205, FLOOR, 2);
       if (m.finger && !m.done) stream(k, 330, 320, m.finger[0], m.finger[1]);
@@ -250,7 +290,7 @@
         k.ctx.beginPath(); k.ctx.moveTo(it.x, FLOOR - 22); k.ctx.lineTo(it.x + Math.sin(k.t * 2 + it.x) * 5 * g, FLOOR - 22 - h); k.pen('#43a047', 9);
         const top = FLOOR - 22 - h;
         if (it.done) pic(k, it.pic, it.x + Math.sin(k.t * 2 + it.x) * 5, top, 92 * (1 + Math.max(0, 0.4 - it.t)));
-        else pic(k, '🌱', it.x, top, 46 + g * 16);
+        else { pic(k, '🌱', it.x, top, 46 + g * 16); tag(k, it.x, FLOOR - 6, it.num, g > 0); }
       });
       k.car(170, FLOOR, 2.3);
       if (m.finger) {
@@ -276,8 +316,11 @@
     },
     tractor: function (m, k) {
       box(k, 340, FLOOR - 16, 640, 36, 14, '#7a4a26'); box(k, 370, FLOOR - 116, 610, 30, 14, '#7a4a26');
-      m.items.forEach(function (it, i) { if (!it.done) pic(k, it.pic, it.x, it.y + Math.sin(k.t * 3 + i) * 4, 88); });
-      if (m.sign) { box(k, 96, 128, 190, 118, 24, '#fff'); k.pen('#43a047', 8); pic(k, '🔎', 148, 188, 60); pic(k, m.crop, 230, 188, 84); } // що саме збираємо
+      m.items.forEach(function (it, i) { if (it.done) return;
+        pic(k, it.pic, it.x, it.y + Math.sin(k.t * 3 + i) * 4, 88);
+        if (it.sum) { box(k, it.x - 44, it.y + 12, 88, 38, 12, '#fff'); k.pen('#43a047', 3); k.text(it.sum, it.x, it.y + 32, 30, '#1b5e20'); }
+      });
+      if (m.sign) { box(k, 96, 128, 190, 118, 24, '#fff'); k.pen('#43a047', 8); if (m.goal) { pic(k, m.crop, 140, 188, 64); k.text('=' + m.goal, 224, 190, 58, '#1b5e20'); } else { pic(k, '🔎', 148, 188, 60); pic(k, m.crop, 230, 188, 84); } } // що саме збираємо
       k.car(185, FLOOR, 2);
       box(k, 60, 505, 250, 46, 10, '#8d5a2e');
       m.items.filter(function (it) { return it.done && !fly(it, 185, 490); }).forEach(function (it, i) { pic(k, m.crop, 82 + i % 10 * 23, 502, 44); });
@@ -291,9 +334,9 @@
         const f = fly(it, 220, 370); if (f) kid(k, f[0], f[1], it.shirt, i, f[2]);
       });
       box(k, 96, 128, 208, 118, 24, '#fff'); k.pen('#1e88e5', 8); // скільки місць
-      k.text(m.sum || String(m.total), m.sum ? 160 : 146, 190, m.sum ? 46 : 84, '#1e88e5');
-      if (m.sum && !m.done && m.idle < 7) { pic(k, '🤔', 256, 188, 56); return; } // крапки-підказка з'являться згодом
-      for (let i = 0; i < m.total; i++) { k.ctx.beginPath(); k.ctx.arc(212 + i % 3 * 32, m.total > 3 ? 170 + Math.floor(i / 3) * 36 : 188, 12, 0, 7); k.ctx.fillStyle = i < m.count ? '#43a047' : '#cfd8dc'; k.ctx.fill(); }
+      k.text(m.sum || String(m.total), m.sum ? 164 : 146, 190, m.sum ? (m.sum.length > 3 ? 36 : 44) : 84, '#1e88e5');
+      if (m.sum && !m.done && m.idle < 9) { pic(k, '🤔', 262, 188, 50); return; } // крапки-підказка з'являться згодом
+      for (let i = 0; i < m.total; i++) { k.ctx.beginPath(); k.ctx.arc((m.sum ? 236 : 212) + i % 3 * (m.sum ? 23 : 32), m.total > 3 ? 172 + Math.floor(i / 3) * 34 : 188, m.sum ? 9 : 12, 0, 7); k.ctx.fillStyle = i < m.count ? '#43a047' : '#cfd8dc'; k.ctx.fill(); }
     },
     truck: function (m, k) {
       box(k, 500, FLOOR, 480, 18, 8, '#b0bec5');
@@ -314,13 +357,13 @@
         c.beginPath(); c.moveTo(h.x - 80, 274); c.lineTo(h.x, 196); c.lineTo(h.x + 80, 274); c.closePath(); c.fillStyle = col; c.fill(); k.pen('rgba(0,0,0,.2)', 3);
         box(k, h.x - 26, 380, 52, 88, 6, col); box(k, h.x - 38, 300, 76, 50, 6, '#9be0ff');
         if (h.full) pic(k, '😊', h.x, 326, 44);
-        else if (h.sign) k.text(h.sign, h.x, 328, 50, '#c1121f', '#fff');
+        else if (h.sign) k.text(h.sign, h.x, 328, 46, '#c1121f', '#fff');
       });
       k.car(170, FLOOR, 1.8);
       m.items.forEach(function (it) {
-        const y = it.done ? 440 : it.y, x = it.done ? it.x + 46 : it.x, s = it === m.held ? 46 : it.done ? 26 : 38;
+        const y = it.done ? 440 : it.y, x = it.done ? it.x + 46 : it.x, s = it === m.held ? 54 : it.done ? 26 : 46;
         box(k, x - s, y - s, s * 2, s * 2, 8, it.sign ? '#d7a86e' : COLORS[it.key]); k.pen('rgba(0,0,0,.3)', 4);
-        if (it.sign) { k.text(it.sign, x, y + 3, s * 1.45, '#c1121f', '#fff'); return; }
+        if (it.sign) { k.text(it.sign, x, y + 3, s * (it.sign.length > 3 ? 0.78 : it.sign.length > 1 ? 0.95 : 1.45), '#c1121f', '#fff'); return; }
         k.ctx.fillStyle = 'rgba(255,255,255,.85)'; k.ctx.fillRect(x - s * 0.18, y - s, s * 0.36, s * 2); k.ctx.fillRect(x - s, y - s * 0.18, s * 2, s * 0.36);
       });
     },

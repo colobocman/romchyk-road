@@ -74,12 +74,14 @@
     i -= p.length;
     return i % 2 ? p[(i >> 1) % p.length] : r[i >> 1];
   };
-  // Слова лише з найуживаніших літер, від коротких до довгих.
+  // Слова з картинкою; третє — ключ запису, якщо він без знака оклику.
   core.WORDS = [
-    ['КІТ', '🐱'], ['ДІМ', '🏠'], ['СИР', '🧀'], ['ЛЕВ', '🦁'], ['ПЕС', '🐶'], ['КИТ', '🐳'], ['НІС', '👃'], ['ЛИС', '🦊'],
-    ['МАМА', '👩'], ['ТАТО', '👨'], ['СОВА', '🦉'], ['СЛОН', '🐘'], ['ВОДА', '💧'], ['ВОВК', '🐺'],
-    ['ЛІТАК', '✈️'], ['КАВУН', '🍉'], ['ЛИМОН', '🍋'], ['АКУЛА', '🦈'], ['РАКЕТА', '🚀'], ['КОРОВА', '🐮'], ['ДЕРЕВО', '🌳'], ['ТРАКТОР', '🚜']
+    ['КІТ', '🐱'], ['ДІМ', '🏠'], ['СИР', '🧀'], ['ЛЕВ', '🦁'], ['КИТ', '🐳'], ['НІС', '👃'], ['ЛИС', '🦊'], ['НІЧ', '🌃'],
+    ['МАМА', '👩'], ['ТАТО', '👨'], ['СОВА', '🦉'], ['СЛОН', '🐘'], ['ВОДА', '💧'], ['ВОВК', '🐺'], ['ГОРИ', '⛰️', 'Гори'], ['ЗИМА', '❄️'], ['ДЖИП', '🚙', 'Джип'],
+    ['ЛІТАК', '✈️'], ['КАВУН', '🍉'], ['ЛИМОН', '🍋'], ['АКУЛА', '🦈'], ['ТАКСІ', '🚕', 'Таксі'], ['КОТИК', '🐱', 'Котик'], ['ПОТЯГ', '🚂', 'Потяг'], ['МІСТО', '🏙️', 'Місто'],
+    ['РАКЕТА', '🚀'], ['КОРОВА', '🐮'], ['ДЕРЕВО', '🌳'], ['ЗАЙЧИК', '🐰', 'Зайчик'], ['ТРАКТОР', '🚜', 'Трактор'], ['АВТОБУС', '🚌', 'Автобус'], ['ДЕЛЬФІН', '🐬', 'Дельфін'], ['ЧЕРЕПАШКА', '🐢', 'Черепашка']
   ];
+  core.wordKey = function (w) { return w[2] || w[0][0] + w[0].slice(1).toLowerCase() + '!'; };
 
   function resample(pts, step) {
     const out = [pts[0]];
@@ -136,14 +138,9 @@
     return function () { s = s * 16807 % 2147483647; return s / 2147483647; };
   }
 
-  // Дуга від краю до краю прірви: підказка, місця зірок і камінців.
-  function span(p, q, bump) {
-    const out = [], x0 = p.x1 - 14, x1 = q.x0 + 14, n = 24;
-    for (let i = 0; i <= n; i++) {
-      const t = i / n, e = t * t * (3 - 2 * t);
-      out.push([x0 + (x1 - x0) * t, p.y + (q.y - p.y) * e - bump * Math.pow(Math.sin(Math.PI * t), 1.3)]);
-    }
-    return out;
+  // Дорога від краю до краю через задані точки: підказка, місця зірок і бульбашок.
+  function way(p, q, through) {
+    return smooth(resample([[p.x1 - 14, p.y]].concat(through, [[q.x0 + 14, q.y]]), 12), through.length ? 3 : 1);
   }
   function at(path, x) {
     for (let i = 1; i < path.length; i++) {
@@ -155,73 +152,168 @@
     return path[path.length - 1][1];
   }
 
+  function shuffled(list, rng) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+
+  // --- запитання: колонки бульбашок, у кожній одна правильна ---
+  const STEPS = core.STEPS = [2, 10, 5, -1, 1, -2, 3, -10, -5];
+  const TOP = 50; // далі п'ятдесяти не рахуємо
+  function near(v, step, count, rng) { // схожі, але не ті числа
+    const s = Math.abs(step), list = [v + 1, v - 1, v + 2, v - 2].concat(s > 2 ? [v + s - 1, v - s + 1] : [], v > 12 ? [v - 10, v + 10] : []);
+    const seen = {};
+    return shuffled(list, rng).filter(function (x) { if (x < 1 || x > TOP || x === v || seen[x]) return false; return seen[x] = true; }).slice(0, count);
+  }
+  function stepCols(lap, rng) {
+    const step = STEPS[lap % STEPS.length], s = Math.abs(step), count = s === 10 || lap < 2 ? 5 : 6, len = s * (count - 1);
+    const grid = s >= 5 ? s : 1, lo = step > 0 ? (s === 1 ? 8 : s === 3 ? 3 : grid === 1 ? 2 : grid) : len + grid;
+    let hi = step > 0 ? TOP - len : TOP;
+    if (s === 2 && lap < 9) hi = Math.min(hi, step > 0 ? 8 : 24);
+    let first = lo + Math.floor(rng() * (Math.floor((hi - lo) / grid) + 1)) * grid;
+    if (s === 2 && lap < 9 && first % 2) first--;
+    const cols = [];
+    for (let i = 0; i < count; i++) {
+      const v = first + step * i, open = i > 1 && (lap > 1 || i !== 3); // два перші числа дано: з них видно правило
+      cols.push({ v: String(v), wrong: open ? near(v, step, lap > 2 ? 2 : 1, rng).map(String) : [] });
+    }
+    return cols;
+  }
+  function sumCols(lap, rng) {
+    const between = function (a, b) { return a + Math.floor(rng() * (b - a + 1)); };
+    const cols = [], seen = {};
+    let guard = 0;
+    while (cols.length < (lap > 1 ? 4 : 3) && guard++ < 200) {
+      const i = cols.length, kind = lap < 1 ? 'plus' : ['plus', 'minus', lap > 1 ? 'gap' : 'plus', lap > 3 ? 'three' : 'minus'][(i + lap) % 4];
+      let a = between(2, 9), b = between(2, 9), c = between(1, 5), q, ans, say = null;
+      const top = lap > 2 ? 18 : lap ? 12 : 10;
+      if (kind === 'plus') { if (a + b > top) continue; q = a + ' + ' + b; ans = a + b; say = ['Скільки буде', a + ' плюс', b + '?']; }
+      if (kind === 'minus') { a = between(5, top); if (b >= a) continue; q = a + ' − ' + b; ans = a - b; say = a > 10 ? ['Скільки буде'] : ['Скільки буде', a + ' мінус', b + '?']; }
+      if (kind === 'gap') { if (a + b > top) continue; q = a + ' + ? = ' + (a + b); ans = b; }
+      if (kind === 'three') { if (a + b + c > 20) continue; q = a + ' + ' + b + ' + ' + c; ans = a + b + c; say = ['Скільки буде']; }
+      if (seen[ans]) continue;
+      seen[ans] = 1;
+      cols.push({ v: String(ans), wrong: near(ans, 1, lap > 1 ? 2 : 1, rng).map(String), q: q, say: say });
+    }
+    return cols;
+  }
+  function wordCols(w, lap, rng) {
+    const rest = core.POPULAR.concat(['Я', 'З', 'Б', 'Г', 'Ч']).filter(function (c) { return w[0].indexOf(c) < 0; });
+    return w[0].split('').map(function (ch) { return { v: ch, wrong: shuffled(rest, rng).slice(0, lap > 2 && w[0].length < 6 ? 2 : 1) }; });
+  }
+  // Розставити колонки над прірвою й провести дорогу через правильні бульбашки.
+  function place(lv, cols, rng) {
+    const p = lv.platforms[0], q = lv.platforms[1], step = (q.x0 - p.x1) / (cols.length + 1);
+    const rows = Math.max.apply(null, cols.map(function (c) { return 1 + c.wrong.length; }));
+    const gap = lv.rowGap = rows > 2 ? Math.min(80, step * 0.8) : 84;
+    lv.dotR = Math.min(46, gap * 0.56);
+    lv.r = Math.min(36, gap * 0.45);
+    cols.forEach(function (c, i) {
+      const all = shuffled([c.v].concat(c.wrong), rng), x = p.x1 + step * (i + 1);
+      const low = all.length === 1 ? 350 - rng() * 50 : 408 - rng() * 14;
+      all.forEach(function (v, k) {
+        const d = { x: x, y: low - gap * (all.length - 1 - k), v: v, col: i, lit: false, off: 0, q: c.q, say: c.say };
+        if (v === c.v) { d.open = all.length > 1; lv.dots.push(d); } else lv.decoys.push(d);
+      });
+    });
+    // Зірка — за кожну відповідь із першого разу. На дорозі її немає.
+    lv.dots.forEach(function (d) { if (d.open) { d.star = { x: -999, y: 0, got: false, ch: '', hid: true }; lv.stars.push(d.star); } });
+    lv.paths = [way(p, q, lv.dots.map(function (d) { return [d.x, d.y]; }))];
+  }
+
   // Сім видів: не ділиться ні на 6 світів, ні на 9 машин, тож поєднання щоразу інші.
-  const KINDS = ['gap', 'letter', 'dots', 'hill', 'letter', 'island', 'word'];
+  const KINDS = core.KINDS = ['storm', 'steps', 'letter', 'spell', 'isles', 'sums', 'letter'];
+  const CLOUD = core.CLOUD = 42;
   core.makeLevel = function (n, letterIndex) {
-    const rng = rngOf(n), hard = Math.min(1, n / 20);
+    const rng = rngOf(n), lap = Math.floor(n / KINDS.length), grow = Math.min(1, n / 50), kind = KINDS[n % KINDS.length];
     const between = function (a, b) { return a + (b - a) * rng(); };
-    // Після трьох кіл: нові перешкоди через коло, далі все ширше (hard2 росте до 62-го рівня).
-    const lap = Math.floor(n / KINDS.length), hard2 = Math.max(0, Math.min(1, (n - 21) / 40));
-    let kind = KINDS[n % KINDS.length];
-    if (lap > 2 && lap % 2) kind = { gap: 'peak', island: 'twin' }[kind] || kind;
-    const lv = { n: n, kind: kind, theme: core.THEMES[n % core.THEMES.length], car: core.CARS[n % core.CARS.length], stars: [], dots: [], letter: null, word: null, decoys: [], plain: false };
-    let y0 = 390, y1 = 390, a = 340, b = 640, bump = 40;
-    if (kind === 'gap') { const g = 230 + 130 * hard + 90 * hard2; a = 490 - g / 2; b = 490 + g / 2; bump = n ? between(30, 85) : 30; }
-    if (kind === 'dots' || kind === 'word') { a = 250; b = 740; bump = between(20, 80); y1 = 390 - Math.round(between(-20, 50)); }
-    if (kind === 'letter') { a = 400; b = 640 + 80 * hard2; y1 = 390 - Math.round(between(0, 40)); bump = 25; }
-    if (kind === 'hill') { a = 310 - 40 * hard2; b = 690 - 40 * rng() + 40 * hard2; y0 = 430; y1 = 430 - Math.round(110 + 80 * hard); bump = 10; }
-    lv.platforms = [{ x0: -900, x1: a, y: y0 }, { x0: b, x1: W + 900, y: y1 }];
-    if (kind === 'island') {
-      const up = Math.round(between(-50, 60));
-      lv.platforms = [{ x0: -900, x1: 270, y: 390 }, { x0: 440, x1: 560, y: 390 - up }, { x0: 740, x1: W + 900, y: 390 }];
-      bump = 20;
-    }
-    if (kind === 'twin') { // два острови на різній висоті
-      const y = function () { return 390 - Math.round(between(-30, 30 + 40 * hard2)); };
-      lv.platforms = [{ x0: -900, x1: 220, y: 390 }, { x0: 335, x1: 415, y: y() }, { x0: 545, x1: 625, y: y() }, { x0: 750, x1: W + 900, y: 390 }];
-      bump = 20;
-    }
-    if (kind === 'peak') { // висока скеля посередині: треба вгору й униз
-      lv.platforms = [{ x0: -900, x1: 290, y: 400 }, { x0: 450, x1: 530, y: 310 - Math.round(60 * hard2) }, { x0: 690, x1: W + 900, y: 400 }];
-      bump = 8;
-    }
-    lv.paths = [];
-    for (let i = 1; i < lv.platforms.length; i++) lv.paths.push(span(lv.platforms[i - 1], lv.platforms[i], bump));
-    if (kind === 'word') lv.word = core.WORDS[Math.floor(n / KINDS.length) % core.WORDS.length];
-    if (lv.word || kind === 'dots') {
-      const count = lv.word ? lv.word[0].length : lap > 2 && lap % 3 === 1 ? 5 : Math.min(lap > 6 && lap % 3 === 0 ? 10 : 8, 3 + Math.floor(n / 5));
-      const mode = lv.word || lap < 3 ? 0 : [1, 2, 0][lap % 3]; // 1 — лічба назад, 2 — через один
-      const first = 1 + Math.floor(rng() * Math.min(Math.floor(n / 10), 10 - count) + 0.5 * (n >= 10));
-      for (let i = 0; i < count; i++) {
-        const x = a + (b - a) * (i + 1) / (count + 1);
-        const wave = count > 3 ? (i % 2 ? 1 : -1) * Math.min(14, 60 / count) : 0;
-        lv.dots.push({ x: x, y: at(lv.paths[0], x) + wave, num: mode === 1 ? count - i : mode === 2 ? 2 + i * 2 : first + i, ch: lv.word ? lv.word[0][i] : '', lit: false });
+    const lv = { n: n, lap: lap, kind: kind, land: kind, theme: core.THEMES[n % core.THEMES.length], car: core.CARS[n % core.CARS.length], stars: [], dots: [], decoys: [], clouds: [], letter: null, pick: null, word: null, paths: [] };
+    const banks = function (a, b, y0, y1) { lv.platforms = [{ x0: -900, x1: a, y: y0 }, { x0: b, x1: W + 900, y: y1 }]; };
+    const cloud = function (x, over) { // over — пройти над хмарою, інакше під нею
+      const y = over ? 392 : 288;
+      lv.clouds.push({ x: x, y: y, r: CLOUD, over: over });
+      return [x, over ? y - 82 : y + 88];
+    };
+    if (kind === 'steps' || kind === 'spell' || kind === 'sums') {
+      if (kind === 'spell') {
+        const fit = core.WORDS.filter(function (w) { const l = w[0].length; return l < 7 && l >= (lap < 2 ? 3 : 4) && l <= (lap < 2 ? 4 : 6); });
+        lv.word = fit[(lap * 7 + 3) % fit.length];
       }
-      lv.paths[0] = smooth(resample([[a - 14, y0]].concat(lv.dots.map(function (d) { return [d.x, d.y]; }), [[b + 14, y1]]), 12), 3);
-      lv.dotR = Math.min(46, (b - a) / (count + 1) * 0.6);
-      lv.plain = lap > 4; // наступний камінець уже не підсвічено, шукає сам
-      if (lv.word && lap > 4) { // зайві літери: не заважають, але треба вибрати потрібну
-        const rest = core.POPULAR.filter(function (c) { return lv.word[0].indexOf(c) < 0; });
-        const extra = Math.min(3, count - 1, 1 + Math.floor((lap - 5) / 3));
-        for (let i = 0; i < extra; i++) {
-          const k = Math.floor((i + 0.5) * (count - 1) / extra), x = (lv.dots[k].x + lv.dots[k + 1].x) / 2;
-          lv.decoys.push({ x: x, y: at(lv.paths[0], x) - 92, ch: rest.splice(Math.floor(rng() * rest.length), 1)[0] });
-        }
-      }
-    } else {
-      const each = kind === 'island' || kind === 'peak' ? 2 : 1; // зірок на кожен проміжок
-      const total = lv.paths.length > 1 ? lv.paths.length * each : Math.min(5, 3 + Math.floor(n / 8));
-      for (let i = 0; i < total; i++) {
-        const path = lv.paths[lv.paths.length > 1 ? Math.floor(i / each) : 0];
-        const k = lv.paths.length > 1 ? (i % each + 1) / (each + 1) : (i + 1) / (total + 1);
-        const x = path[0][0] + (path[path.length - 1][0] - path[0][0]) * k;
-        lv.stars.push({ x: x, y: at(path, x) - 44, got: false, ch: '' });
-      }
-      // Одна зірка несе літеру, яку скоро обводитимемо: знайомство без завдання.
-      if (kind !== 'letter') lv.stars[1].ch = core.letterAt(letterIndex || 0);
+      const cols = kind === 'steps' ? stepCols(lap, rng) : kind === 'sums' ? sumCols(lap, rng) : wordCols(lv.word, lap, rng);
+      banks(210, 790, 390, 390);
+      place(lv, cols, rng);
+      return lv;
     }
-    if (kind === 'letter') lv.letter = core.letterAt(letterIndex || 0);
+    if (kind === 'storm') {
+      const count = 1 + Math.min(2, Math.floor(lap / 2) + (lap % 2)), g = count > 2 ? 500 : 340 + 70 * (count - 1) + 40 * grow;
+      const a = 500 - g / 2, b = 500 + g / 2, up = rng() < 0.6;
+      banks(a, b, 390, 390 - Math.round(between(0, 30)));
+      const through = [];
+      for (let i = 0; i < count; i++) through.push(cloud(a + g * (i + 1) / (count + 1), lap === 0 || (i % 2 === 0) === up));
+      lv.paths = [way(lv.platforms[0], lv.platforms[1], through)];
+    } else if (kind === 'letter') {
+      lv.letter = core.letterAt(letterIndex || 0);
+      if (n % 7 === 2) { // стрімкий підйом
+        lv.land = 'hill';
+        banks(300 - 40 * grow, 700 + 30 * grow, 430, 430 - Math.round(130 + 60 * grow + between(0, 20)));
+        lv.paths = [way(lv.platforms[0], lv.platforms[1], [])];
+      } else {
+        lv.land = 'gap';
+        banks(330, 670, 390, 390 - Math.round(between(0, 40)));
+        lv.paths = [way(lv.platforms[0], lv.platforms[1], [cloud(500, rng() < 0.7)])];
+      }
+      const fit = core.WORDS.filter(function (w) { return w[0].indexOf(lv.letter) >= 0; });
+      if (fit.length) { // якої літери бракує слову — спершу вибрати, тоді написати
+        const w = fit[Math.floor(rng() * fit.length)];
+        const rest = core.POPULAR.filter(function (c) { return w[0].indexOf(c) < 0; });
+        lv.pick = { word: w, at: w[0].indexOf(lv.letter), opts: shuffled([lv.letter].concat(shuffled(rest, rng).slice(0, 2)), rng) };
+      }
+    } else { // острови: щокола інша місцевість
+      lv.land = ['island', 'peak', 'twin'][lap % 3];
+      const deep = 30 + 40 * grow;
+      if (lv.land === 'island') lv.platforms = [{ x0: -900, x1: 250, y: 390 }, { x0: 440, x1: 560, y: 390 - Math.round(between(-20, 50)) }, { x0: 750, x1: W + 900, y: 390 }];
+      if (lv.land === 'peak') lv.platforms = [{ x0: -900, x1: 290, y: 400 }, { x0: 450, x1: 530, y: 300 - Math.round(50 * grow) }, { x0: 690, x1: W + 900, y: 400 }];
+      if (lv.land === 'twin') {
+        const y = function () { return 390 - Math.round(between(-30, deep)); };
+        lv.platforms = [{ x0: -900, x1: 220, y: 390 }, { x0: 335, x1: 415, y: y() }, { x0: 545, x1: 625, y: y() }, { x0: 750, x1: W + 900, y: 390 }];
+      }
+      for (let i = 1; i < lv.platforms.length; i++) {
+        const p = lv.platforms[i - 1], q = lv.platforms[i];
+        lv.paths.push(way(p, q, lv.land === 'island' && (i === 1 || lap > 2) ? [cloud((p.x1 + q.x0) / 2, true)] : [[(p.x1 + q.x0) / 2, (p.y + q.y) / 2 - 14]]));
+      }
+    }
+    const each = lv.paths.length > 1 && lv.land !== 'twin' ? 2 : 1;
+    const total = lv.paths.length > 1 ? lv.paths.length * each : Math.min(5, 3 + Math.floor(n / 14));
+    for (let i = 0; i < total; i++) {
+      const path = lv.paths[lv.paths.length > 1 ? Math.floor(i / each) : 0];
+      const k = lv.paths.length > 1 ? (i % each + 1) / (each + 1) : (i + 1) / (total + 1);
+      const x = path[0][0] + (path[path.length - 1][0] - path[0][0]) * k;
+      let y = at(path, x) - 40;
+      lv.clouds.forEach(function (c) { if (!c.over && Math.abs(c.x - x) < 70) y = at(path, x) - 16; }); // під хмарою тісно
+      lv.stars.push({ x: x, y: y, got: false, ch: '' });
+    }
+    // Одна зірка несе літеру, яку скоро обводитимемо: знайомство без завдання.
+    if (kind !== 'letter') lv.stars[1].ch = core.letterAt(letterIndex || 0);
     return lv;
+  };
+
+  // Чи зачепила лінія грозову хмару: повертає хмару або null. less — наскільки пробачаємо.
+  core.zapped = function (lv, pts, less) {
+    for (let i = 0; i < lv.clouds.length; i++) {
+      const c = lv.clouds[i];
+      if (pts.some(function (p) { return Math.hypot(p[0] - c.x, (p[1] - c.y) * 1.15) < c.r - (less || 0); })) return c;
+    }
+    return null;
+  };
+
+  // Дотик до бульбашки поточної колонки: 'yes', 'no' або null.
+  core.touchDot = function (lv, i, x, y) {
+    const d = lv.dots[i];
+    if (!d) return null;
+    const bad = lv.decoys.filter(function (q) { return q.col === i && !q.off && Math.hypot(q.x - x, q.y - y) < lv.r * 0.85; })[0];
+    if (bad) return { bad: bad };
+    return Math.hypot(d.x - x, d.y - y) < lv.dotR ? { good: d } : null;
   };
 
   // --- намальована лінія ---
@@ -374,7 +466,7 @@
         if (w.grounded) { if (w.air > 0.3) out = 'land'; w.air = 0; } else w.air += STEP;
         if (w.state === 'won') continue;
         level.stars.forEach(function (s) {
-          if (!s.got && Math.hypot(s.x - w.x(), s.y - (w.y() - 18)) < 62) { s.got = true; if (w.onStar) w.onStar(s); }
+          if (!s.got && !s.hid && Math.hypot(s.x - w.x(), s.y - (w.y() - 18)) < 62) { s.got = true; if (w.onStar) w.onStar(s); }
         });
         if (w.x() > w.goalX && w.y() < last.y + 5) { w.state = 'won'; return 'win'; }
         if (w.y() > WATER + 10) { w.state = 'lost'; return 'fall'; }

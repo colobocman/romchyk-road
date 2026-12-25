@@ -3,7 +3,7 @@
   const core = root.core, audio = root.audio, art = root.art, missions = root.missions;
   if (!core || !audio || !art || !missions || !root.music) { if (root.fileLost) root.fileLost(); return; }
 
-  const KEY = 'rb_progress', SOUND = 'rb_sound';
+  const KEY = 'rb2_progress', SOUND = 'rb_sound';
   const PRAISE = ['Молодець!', 'Супер!', 'Чудово!', 'Так тримати!', 'Оце швидкість!'];
   const THEMES = {
     meadow: { sky: ['#62b6f7', '#d8f3ff'], hill: ['#a5dd84', '#7cc65a'], top: '#66bb4a', soil: '#9b6b43', sea: '#4fb3e8', line: 'wood', tune: 'mountains', decor: ['🌳', '🌻'] },
@@ -29,10 +29,10 @@
   const write = function (k, val) { try { store.setItem(k, val); } catch (e) { /* без збереження */ } };
 
   const progress = core.load(read(KEY));
-  let state = 'menu';   // menu, enter, trace, draw, drive, splash, win, mission, party
+  let state = 'menu';   // menu, enter, pick, trace, draw, drive, splash, win, mission, party
   let t = 0, stateT = 0, idle = 0;
   let lv = null, world = null, trace = null, theme = THEMES.meadow;
-  let raw = null, finger = null, fails = 0, gate = 0, dotI = 0, countI = 0, praised = false, chime = 0, waited = 0, mission = null;
+  let raw = null, finger = null, fails = 0, gate = 0, dotI = 0, countI = 0, praised = false, chime = 0, zaps = 0, flash = null, picked = {}, waited = 0, mission = null;
   let bits = [], updateReady = false, view = { s: 1, ox: 0, oy: 0, w: 1000, h: 560 };
 
   function resize() {
@@ -74,7 +74,7 @@
     };
     trace = lv.letter ? core.createTrace(lv.letter) : null;
     mission = missions.create(lv.car.id, lv.n);
-    raw = null; finger = null; fails = 0; dotI = 0; bits = []; gate = 0;
+    raw = null; finger = null; fails = 0; dotI = 0; bits = []; gate = 0; zaps = 0; flash = null; picked = {};
     $('next').hidden = true;
     buttons();
     audio.playMusic(theme.tune);
@@ -87,14 +87,26 @@
 
   function afterEnter() {
     audio.engine(0);
-    if (trace && !trace.done) { setState('trace'); audio.speak('Це буква ' + lv.letter + '!', true); }
-    else {
+    if (trace && !trace.done) {
+      if (lv.pick) {
+        setState('pick');
+        audio.speak(core.wordKey(lv.pick.word), true);
+        audio.speak(lv.pick.at ? 'Склади слово!' : 'Яка перша літера?', true);
+      } else { setState('trace'); audio.speak('Це буква ' + lv.letter + '!', true); }
+    } else {
       setState('draw');
-      if (!lv.dots.length && lv.n % 7 === 0) audio.speak('Намалюй дорогу!', true);
+      if (lv.kind === 'spell') { audio.speak(core.wordKey(lv.word), true); audio.speak('Склади слово!', true); }
+      else if (lv.kind === 'steps') audio.speak('Яка цифра йде далі?', true);
+      else if (lv.kind === 'sums') askSum();
+      else if (lv.n % 7 === 0) audio.speak('Намалюй дорогу!', true);
     }
   }
-  // «КІТ» → «Кіт!»; трактор уже начитано як назву машини.
-  function sayWord() { const w = lv.word[0][0] + lv.word[0].slice(1).toLowerCase(); return w === 'Трактор' ? w : w + '!'; }
+  function askSum() {
+    const d = lv.dots[dotI];
+    if (d && d.say) d.say.forEach(function (x) { audio.speak(x, true); });
+  }
+  // Вголос є лише числа до десяти; більші дитина читає сама.
+  function sayValue(v) { if (/^\d+$/.test(v)) { if (Number(v) <= 10) audio.speak(v + '!'); } else audio.speak(v); }
 
   function buttons() {
     const on = state === 'draw' && world.strokes.length > 0;
@@ -164,6 +176,7 @@
     const p = toWorld(e);
     if (state === 'mission') { onMission(mission.move(p[0], p[1], pad(), true)); return; }
     if ((state === 'win' || state === 'party') && stateT > 1) spark(p[0], p[1], 20, PARTY);
+    if (state === 'pick') { finger = null; choose(p); return; }
     raw = [p];
     follow(p);
   }
@@ -182,8 +195,8 @@
     if (e.type === 'back') { audio.sfx('pop'); return; }
     spark(e.x, e.y, 16, GOLD);
     audio.star(Math.min(6, e.n));
-    if (mission.type === 'tap' || mission.sum) audio.speak(e.n + '!');
-    if (e.item && e.item.sign) audio.speak(/\d/.test(e.item.sign) ? e.item.sign + '!' : e.item.sign);
+    if (mission.type === 'tap' && e.n <= 10) audio.speak(e.n + '!');
+    if (e.item && (e.item.num || e.item.say)) sayValue(String(e.item.num || e.item.say));
     if (!mission.done) return;
     finger = null;
     mission.finger = null;
@@ -228,6 +241,7 @@
         if (root.stats) root.stats.answer('letter', lv.letter, true);
         audio.sfx('gift');
         audio.speak('Це буква ' + lv.letter + '!');
+        if (lv.pick) audio.speak(core.wordKey(lv.pick.word), true);
         audio.speak(PRAISE[progress.level % 4], true);
         spark(500, 230, 50, PARTY);
         raw = null;
@@ -235,23 +249,69 @@
       }
     }
     if (state === 'draw' && lv.dots.length && dotI < lv.dots.length) {
-      const d = lv.dots[dotI];
-      if (Math.hypot(d.x - p[0], d.y - p[1]) < lv.dotR) {
+      const hit = core.touchDot(lv, dotI, p[0], p[1]);
+      if (hit && hit.bad) { // не та бульбашка: лускає, лінію ведемо далі від останньої правильної
+        const d = lv.dots[dotI];
+        hit.bad.off = 0.001;
+        if (d.star) d.star.miss = true;
+        audio.sfx('pop');
+        spark(hit.bad.x, hit.bad.y, 14, ['#ffffff', '#b0bec5', '#78909c']);
+        if (root.stats) root.stats.answer(lv.word ? 'letter' : 'number', d.v, false);
+        raw = null;
+        return;
+      }
+      if (hit) {
+        const d = hit.good;
         d.lit = true;
         dotI++;
+        if (d.star && !d.star.miss) d.star.got = true;
+        if (d.open && root.stats && !(d.star && d.star.miss)) root.stats.answer(lv.word ? 'letter' : 'number', d.v, true);
         spark(d.x, d.y, 14, GOLD);
         audio.star(Math.min(6, dotI));
-        audio.speak(d.ch || d.num + '!');
+        sayValue(d.v);
         if (dotI === lv.dots.length) {
           world.addStroke(lv.paths[0]);
           audio.sfx('ding');
-          if (lv.word) { audio.speak(sayWord(), true); audio.speak(PRAISE[lv.n % 4], true); spark(500, 120, 40, PARTY); }
+          if (lv.word) audio.speak(core.wordKey(lv.word), true);
+          audio.speak(PRAISE[lv.n % 4], true);
+          spark(500, 120, 40, PARTY);
           raw = null;
           buttons();
-        }
+        } else if (lv.kind === 'sums') askSum();
       }
     }
+    if ((state === 'draw' || state === 'drive') && raw) {
+      const c = core.zapped(lv, [p], 4);
+      if (c) zap(c);
+    }
   }
+  // Лінія торкнулась грозової хмари: блискавка, і лінії немає. Треба обійти.
+  function zap(c) {
+    raw = null;
+    zaps++;
+    flash = { c: c, t: 0.5 };
+    audio.sfx('crash');
+    spark(c.x, c.y, 22, ['#fff59d', '#ffffff', '#90a4ae']);
+  }
+  function choose(p) {
+    const c = toCard(p), k = lv.pick;
+    k.opts.forEach(function (ch, i) {
+      if (picked[ch] || Math.hypot(c[0] - optX(i), c[1] - 368) > 58) return;
+      if (ch !== lv.letter) {
+        picked[ch] = true;
+        audio.sfx('pop');
+        audio.speak(ch);
+        if (root.stats) root.stats.answer('letter', lv.letter, false);
+        return;
+      }
+      audio.sfx('ding');
+      spark(p[0], p[1], 24, GOLD);
+      raw = null;
+      setState('trace');
+      audio.speak('Це буква ' + lv.letter + '!');
+    });
+  }
+  function optX(i) { return 500 + (i - 1) * 118; }
   function up(e) {
     if (e.pointerId !== finger) return;
     finger = null;
@@ -263,7 +323,9 @@
     for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     if (len < 25) { tap(pts[0]); return; }
     if ((state === 'draw' || state === 'drive') && !lv.dots.length) {
-      world.addStroke(core.fixStroke(pts, lv.platforms));
+      const line = core.fixStroke(pts, lv.platforms), c = core.zapped(lv, line, 8);
+      if (c) { zap(c); return; }
+      world.addStroke(line);
       audio.sfx('pop');
       buttons();
     }
@@ -279,6 +341,8 @@
     t += dt; stateT += dt;
     if (finger === null) idle += dt;
     bits.forEach(function (b) { b.life -= dt; b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; });
+    if (flash && (flash.t -= dt) <= 0) flash = null;
+    if (lv) lv.decoys.forEach(function (d) { if (d.off) d.off += dt * 4; });
     bits = bits.filter(function (b) { return b.life > 0; });
     if (!lv) return;
     if (trace && trace.done) gate = Math.min(1, gate + dt * 1.2);
@@ -295,7 +359,7 @@
     }
     if (state === 'splash' && stateT > 1.5) {
       world.reset();
-      lv.stars.forEach(function (s) { s.got = false; });
+      lv.stars.forEach(function (s) { if (!s.hid) s.got = false; });
       if (fails >= 3) { // тричі не вийшло — хаскі добудовують самі
         build();
         audio.sfx('gift');
@@ -508,29 +572,83 @@
     ctx.restore();
   }
 
-  function dotsDraw() {
-    if (dotI < lv.dots.length && state !== 'enter') lv.decoys.forEach(function (d) {
-      const r = Math.min(27, lv.dotR * 0.62);
-      ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7); ctx.fillStyle = '#78909c'; ctx.fill(); pen('#fff', 5);
-      text(d.ch, d.x, d.y + 2, r * 1.3, '#fff');
+  // Картка: слово, якому бракує літери, й три літери на вибір.
+  function pickDraw() {
+    ctx.fillStyle = 'rgba(20,30,70,.35)';
+    ctx.fillRect(-view.ox, -view.oy, view.w, view.h);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, stateT * 4);
+    ctx.translate(CX, cardY()); ctx.scale(card(), card()); ctx.translate(-CX, -CY);
+    ctx.fillStyle = '#fffdf2'; art.rr(312, 20, 376, 430, 36); ctx.fill(); pen('#ffb703', 8);
+    const w = lv.pick.word[0], step = Math.min(58, 344 / w.length), x0 = 500 - step * (w.length - 1) / 2;
+    text(lv.pick.word[1], 500, 120 + Math.sin(t * 3) * 4, 130, '#000');
+    for (let i = 0; i < w.length; i++) {
+      if (i !== lv.pick.at) { text(w[i], x0 + i * step, 256, step * 0.95, '#1d3557'); continue; }
+      ctx.fillStyle = '#ffe9b0'; art.rr(x0 + i * step - step * 0.46, 256 - step * 0.62, step * 0.92, step * 1.2, 10); ctx.fill(); pen('#ff9500', 4, [8, 6]);
+      text('?', x0 + i * step, 256, step * 0.8, '#ff9500');
+    }
+    lv.pick.opts.forEach(function (ch, i) {
+      const good = ch === lv.letter && idle > 9, x = optX(i), r = 48 * (good ? 1.08 + Math.sin(t * 7) * 0.08 : 1);
+      ctx.globalAlpha = picked[ch] ? 0.2 : 1;
+      ctx.beginPath(); ctx.arc(x, 368, r, 0, 7); ctx.fillStyle = good ? '#43a047' : '#1e88e5'; ctx.fill(); pen('#fff', 6);
+      text(ch, x, 371, 60, '#fff');
     });
-    lv.dots.forEach(function (d, i) {
-      if (dotI === lv.dots.length) return;
-      const now = i === dotI && (!lv.plain || idle > 5), r = Math.min(27, lv.dotR * 0.62) * (now ? 1.12 + Math.sin(t * 7) * 0.1 : 1);
-      if (d.lit && i) { ctx.beginPath(); ctx.moveTo(lv.dots[i - 1].x, lv.dots[i - 1].y); ctx.lineTo(d.x, d.y); pen('#ffd000', 10); }
-      ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7);
-      ctx.fillStyle = d.lit ? '#ffd000' : now ? '#43a047' : '#78909c'; ctx.fill(); pen('#fff', 5);
-      text(d.ch || String(d.num), d.x, d.y + 2, !d.ch && d.num > 9 ? r * 1.05 : r * 1.3, d.lit ? '#7a4f01' : '#fff');
+    ctx.restore();
+  }
+
+  function cloudsDraw() {
+    lv.clouds.forEach(function (c, i) {
+      const x = c.x + Math.sin(t * 1.3 + i * 2) * 3, y = c.y, on = flash && flash.c === c, r = c.r / 42;
+      ctx.beginPath();
+      ctx.arc(x - 26 * r, y + 6 * r, 20 * r, 0, 7); ctx.arc(x - 6 * r, y - 10 * r, 27 * r, 0, 7); ctx.arc(x + 22 * r, y + 2 * r, 23 * r, 0, 7);
+      ctx.fillStyle = on ? '#fff9c4' : '#455a64'; ctx.fill();
+      ctx.fillRect(x - 28 * r, y + 4 * r, 52 * r, 22 * r);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x - 11, y, 7, 0, 7); ctx.arc(x + 9, y, 7, 0, 7); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(x - 10, y + 1, 3.5, 0, 7); ctx.arc(x + 8, y + 1, 3.5, 0, 7); ctx.fill();
+      poly([[x - 19, y - 12], [x - 6, y - 7]]); pen('#111', 4); poly([[x + 17, y - 12], [x + 4, y - 7]]); pen('#111', 4);
+      const z = on ? 1.7 : 0.85 + Math.max(0, Math.sin(t * 4 + i * 2)) * 0.2;
+      ctx.save(); ctx.translate(x, y + 28 * r); ctx.scale(z, z);
+      ctx.beginPath(); ctx.moveTo(3, 0); ctx.lineTo(-10, 17); ctx.lineTo(-1, 17); ctx.lineTo(-5, 32); ctx.lineTo(11, 11); ctx.lineTo(2, 11); ctx.closePath();
+      ctx.fillStyle = '#ffd000'; ctx.fill(); pen('#e08a00', 2);
+      ctx.restore();
     });
   }
 
-  // Картинка й слово: літери загоряються, коли їх з'єднано.
-  function wordDraw() {
-    const w = lv.word[0], step = 62, x0 = 500 - (w.length * step + 86) / 2, all = dotI === w.length;
-    const y = 118 + (all ? Math.sin(t * 5) * 5 : 0);
-    ctx.fillStyle = '#fffdf2'; art.rr(x0 - 16, y - 54, w.length * step + 118, 108, 28); ctx.fill(); pen(all ? '#43a047' : '#ffb703', 6);
-    text(lv.word[1], x0 + 40, y + 4, 66, '#000');
-    for (let i = 0; i < w.length; i++) text(w[i], x0 + 86 + step * (i + 0.5), y + 4, 58, i < dotI ? '#e63946' : i === dotI ? '#43a047' : '#b4bcc9');
+  function dotsDraw() {
+    if (dotI === lv.dots.length) return;
+    const help = idle > 9 || fails > 0; // довго думає — правильна бульбашка підсвічується
+    lv.dots.forEach(function (d, i) { if (d.lit && i) { ctx.beginPath(); ctx.moveTo(lv.dots[i - 1].x, lv.dots[i - 1].y); ctx.lineTo(d.x, d.y); pen('#ffd000', 10); } });
+    lv.decoys.concat(lv.dots).forEach(function (d) {
+      if (d.col < dotI && !d.lit || d.off > 1) return;
+      const now = d.col === dotI, one = now && !d.lit && (d.open === false || (d.open && help));
+      const r = lv.r * (1 - d.off) * (one ? 1.1 + Math.sin(t * 7) * 0.08 : now ? 1.06 : 1);
+      ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7);
+      ctx.fillStyle = d.lit ? '#ffd000' : one ? '#43a047' : now ? '#1e88e5' : '#78909c'; ctx.fill(); pen('#fff', 5);
+      // Приклади розв'язуємо по черзі: відповіді дальших колонок поки не відволікають.
+      if (lv.kind === 'sums' && d.col > dotI) { text('?', d.x, d.y + 2, r * 1.2, 'rgba(255,255,255,.6)'); return; }
+      text(d.v, d.x, d.y + 2, r * (d.v.length > 1 ? 1.12 : 1.35), d.lit ? '#7a4f01' : '#fff');
+    });
+  }
+
+  // Картка вгорі: слово з картинкою, ряд чисел або приклад.
+  function askDraw() {
+    const all = dotI === lv.dots.length, y = 112 + (all ? Math.sin(t * 5) * 5 : 0), n = lv.dots.length;
+    const plate = function (w) { ctx.fillStyle = '#fffdf2'; art.rr(500 - w / 2, y - 52, w, 104, 28); ctx.fill(); pen(all ? '#43a047' : '#ffb703', 6); };
+    if (lv.kind === 'sums') {
+      const d = lv.dots[Math.min(dotI, n - 1)], open = d.q.indexOf('?') >= 0;
+      const str = all ? (open ? d.q.replace('?', d.v) : d.q + ' = ' + d.v) : open ? d.q : d.q + ' = ?';
+      plate(str.length * 27 + 90);
+      text(str, 500, y + 4, 56, all ? '#2e7d32' : '#1d3557');
+      return;
+    }
+    const step = lv.word ? 62 : 76, side = lv.word ? 86 : 0, x0 = 500 - (n * step + side) / 2;
+    plate(n * step + side + 32);
+    if (lv.word) text(lv.word[1], x0 + 40, y + 4, 66, '#000');
+    lv.dots.forEach(function (d, i) {
+      const x = x0 + side + step * (i + 0.5), seen = d.lit || d.open === false;
+      if (!seen) { ctx.fillStyle = i === dotI ? '#ffe9b0' : '#eceff1'; art.rr(x - step * 0.42, y - 36, step * 0.84, 72, 12); ctx.fill(); }
+      text(seen ? d.v : i === dotI ? '?' : '', x, y + 4, lv.word ? 56 : 46, d.lit ? '#e63946' : seen ? '#1d3557' : '#ff9500');
+    });
   }
 
   const kit = {
@@ -548,7 +666,7 @@
     if (state === 'mission') {
       text(mission.icon + ' ' + mission.title, 500, 58, 44, '#fff', '#1d6fb8');
       const h = mission.finger ? null : mission.hint();
-      if (h && mission.idle > (lv.car.id === 'police' ? 7 : lv.n < 9 ? 1.2 : 4)) {
+      if (h && mission.idle > (mission.order || lv.car.id === 'van' || lv.car.id === 'tractor' ? 9 : lv.car.id === 'police' ? 7 : lv.n < 9 ? 2.5 : 5)) {
         const k = Math.min(1, (t % 1.9) / 1.4);
         hand(h[0][0] + (h[1][0] - h[0][0]) * k + (mission.type === 'rub' ? Math.sin(t * 6) * 26 : 0), h[0][1] + (h[1][1] - h[0][1]) * k);
       }
@@ -558,14 +676,14 @@
   function hint() {
     if (state !== 'draw' || raw) return;
     const some = world.strokes.length > 0, left = openGaps();
-    if (some && !fails && !left.length) return;
+    if (some && fails < 2 && !left.length) return;
     if (lv.dots.length) {
-      if (dotI >= lv.dots.length || idle < (lv.n < 6 ? 1.5 : 5)) return;
+      if (dotI >= lv.dots.length || idle < (lv.dots[dotI].open ? 11 : 2)) return;
       const from = dotI ? lv.dots[dotI - 1] : { x: lv.platforms[0].x1 - 10, y: lv.platforms[0].y }, to = lv.dots[dotI], k = (t * 0.8) % 1;
       hand(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k);
       return;
     }
-    if (!fails && idle < (some ? 3 : lv.n === 0 ? 0.6 : 5)) return;
+    if (fails < 2 && zaps < 3 && idle < (some ? 4 : lv.n === 0 ? 2.5 : 9)) return; // спершу хай придумає сам
     const show = some && left.length ? left : lv.paths; // ще не з'єднані прірви
     show.forEach(function (p) { ctx.globalAlpha = 0.75; poly(p); pen('#ffffff', 9, [16, 14]); ctx.globalAlpha = 1; });
     if (some && !left.length) return;
@@ -587,9 +705,10 @@
     if (raw && raw.length > 1 && (state === 'draw' || state === 'drive')) {
       if (lv.dots.length) { poly(raw); pen('rgba(255,255,255,.7)', 8); } else road(core.smooth(raw, 1), theme.line);
     }
+    if (lv.clouds.length) cloudsDraw();
     if (lv.dots.length) dotsDraw();
     lv.stars.forEach(function (s, i) {
-      if (s.got || (s.ch && state === 'enter')) return; // на старті там значок місії
+      if (s.got || s.hid || (s.ch && state === 'enter')) return; // на старті там значок місії
       const y = s.y + Math.sin(t * 3 + i) * 4;
       if (s.ch) { // зірка з літерою більша, щоб літеру було видно й на телефоні
         art.star(s.x, y - 14, 46); ctx.fillStyle = '#ffd000'; ctx.fill(); pen('#e08a00', 5);
@@ -600,6 +719,7 @@
     });
     if (!(under && stateT < 0.4)) vehicle();
     hint();
+    if (state === 'pick') pickDraw();
     if (state === 'trace') letterDraw();
     sparks();
     overlay();
@@ -612,7 +732,7 @@
     ctx.globalAlpha = 1;
   }
   function overlay() {
-    if (lv.word && state !== 'enter') wordDraw();
+    if (lv.dots.length && (state === 'draw' || state === 'drive' || state === 'splash')) askDraw();
     if (state === 'win') {
       const got = lv.stars.filter(function (s) { return s.got; }).length;
       for (let i = 0; i < got; i++) {
@@ -620,7 +740,7 @@
         art.star(x, 130, lit ? 40 : 28); ctx.fillStyle = lit ? '#ffd000' : 'rgba(255,255,255,.6)'; ctx.fill(); pen(lit ? '#e08a00' : '#fff', 5);
         if (lit) text(String(i + 1), x, 133, 32, '#7a4f01');
       }
-      if (!got && !lv.word) text('🏆', 500, 130, 84, '#000');
+      if (!got) text('🏆', 500, 130, 84, '#000');
     } else if (state === 'enter') {
       text('Рівень ' + (lv.n + 1), 500, 150, 62, '#fff', '#1d6fb8');
       text(lv.car.label, 500, 212, 34, '#fff', '#1d6fb8');
@@ -691,5 +811,5 @@
 
   resize();
   requestAnimationFrame(frame);
-  root.main = { peek: function () { return { state: state, lv: lv, world: world, trace: trace, view: view, dotI: dotI, card: [card(), cardY()], fails: fails, mission: mission, progress: progress }; }, update: update };
+  root.main = { peek: function () { return { state: state, lv: lv, world: world, trace: trace, view: view, dotI: dotI, card: [card(), cardY()], fails: fails, zaps: zaps, mission: mission, optX: optX, progress: progress }; }, update: update };
 })(window.RG = window.RG || {});
