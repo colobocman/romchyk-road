@@ -298,7 +298,7 @@
         if (dotI === lv.dots.length) {
           world.addStroke(lv.paths[0]);
           audio.sfx('ding');
-          if (lv.word) sayWord(lv.word);
+          if (lv.word) { sayWord(lv.word); if (root.stats) root.stats.word(lv.word[0]); }
           audio.speak(PRAISE[lv.n % 4], true);
           spark(500, 120, 40, PARTY);
           raw = null;

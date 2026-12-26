@@ -215,7 +215,7 @@
     const list = core.WORDS.filter(function (w, i) { return w[0].length < 5 && w[0] !== 'БАБА' && i < (lap ? 99 : 14); }), all = shuffled(list, rng);
     return all.slice(0, lap > 1 ? 4 : 3).map(function (w, i) {
       const rest = shuffled(all.slice(i + 1).concat(all.slice(0, i)), rng);
-      return { v: w[1], wrong: rest.slice(0, lap > 1 ? 2 : 1).map(function (x) { return x[1]; }), q: w[0], after: core.wordKey(w), stat: 'letter', id: w[0][0] };
+      return { v: w[1], wrong: rest.slice(0, lap > 1 ? 2 : 1).map(function (x) { return x[1]; }), q: w[0], after: core.wordKey(w), stat: 'word', id: w[0] };
     });
   }
   // Візерунок із картинок: що далі?
