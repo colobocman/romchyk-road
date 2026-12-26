@@ -93,7 +93,7 @@ for (let n = 0; n < 200; n++) {
   });
 }
 check('види рівнів чергуються', core.KINDS.every((k, n) => core.makeLevel(n, 0).kind === k));
-check('перші слова: мама, тато, баба, Ромчик', [1, 7, 12, 18].map((l) => core.makeLevel(l, 0).word[0]).join() === 'МАМА,ТАТО,БАБА,РОМЧИК');
+check('перші слова: тато, мама, баба, Ромчик', [1, 7, 12, 18].map((l) => core.makeLevel(l, 0).word[0]).join() === 'ТАТО,МАМА,БАБА,РОМЧИК');
 for (let i = 0; i < 50; i++) {
   const k = core.makeLevel(2, i).pick, l = core.letterAt(i);
   if (k) check('бракує літери ' + l, k.word[0][k.at] === l && k.opts.length === 3 && k.opts.filter((c) => k.word[0].includes(c)).join() === l);
