@@ -95,6 +95,7 @@
     .playing .round { display: block; }
     #sound { top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); width: 50px; height: 50px; font-size: 24px; line-height: 50px; }
     #wipe { bottom: max(14px, env(safe-area-inset-bottom)); left: max(14px, env(safe-area-inset-left)); }
+    #pencil { bottom: max(14px, env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); }
     .big { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 12px 44px; border-radius: 40px; background: #43a047; color: #fff; font-size: 34px; box-shadow: 0 6px 0 #2e7d32; animation: beat 1s ease-in-out infinite; white-space: nowrap; }
     #next { background: #e53935; box-shadow: 0 6px 0 #b71c1c; }
     @keyframes beat { 50% { transform: translateX(-50%) scale(1.08); } }
@@ -117,6 +118,7 @@
   <canvas id="game"></canvas>
   <button id="sound" class="round" aria-label="Звук">🔊</button>
   <button id="wipe" class="round" aria-label="Стерти" hidden>🧽</button>
+  <button id="pencil" class="round" aria-label="Інша дорога" hidden>🖍️</button>
   <button id="go" class="big" hidden>Руш! ▶</button>
   <button id="next" class="big" hidden>Далі ▶</button>
   <div id="menu">
@@ -138,6 +140,7 @@
   <script src="js/audio.js"></script>
   <script src="js/art.js"></script>
   <script src="js/missions.js"></script>
+  <script src="js/jobs.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

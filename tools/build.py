@@ -6,11 +6,12 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 src = open('../romchyk-racing/js/voice-data.js', encoding='utf-8').read()
 data = json.JSONDecoder().raw_decode(src[src.index('root.voiceData = ') + 17:])[0]
 new = json.load(open('../romchyk-racing/tools/voice/extra.json', encoding='utf-8'))
-core, main, missions = [open('js/' + f, encoding='utf-8').read() for f in ('core.js', 'main.js', 'missions.js')]
+core, main, missions, jobs = [open('js/' + f, encoding='utf-8').read() for f in ('core.js', 'main.js', 'missions.js', 'jobs.js')]
 words = re.findall(r"\['([А-ЯІЇЄҐ]+)', '[^']+'(?:, ('[^']*'))?\]", core[core.index('core.WORDS'):core.index('core.wordKey')])
 keys = list('АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЮЯЬ') + [f'{i}!' for i in range(1, 11)] + [f'{i}?' for i in range(1, 10)] + [
     f'{i} плюс' for i in range(1, 10)] + [f'{i} мінус' for i in range(2, 11)] + ['Скільки буде', 'Це буква', 'Це', 'Знайди пару!'] + [
-    w[0] + w[1:].lower() + '!' if not k else k.strip("'") for w, k in words if k != "''"] + re.findall(r"'([А-ЯІЇЄҐ][а-яіїєґ]+ хоче\.\.\.)'", core) + re.findall(r"label: '([^']+)'", core) + re.findall(r"title: '([^']+)'", missions)
+    w[0] + w[1:].lower() + '!' if not k else k.strip("'") for w, k in words if k != "''"] + re.findall(r"'([А-ЯІЇЄҐ][а-яіїєґ]+ хоче\.\.\.)'", core) + re.findall(r"label: '([^']+)'", core) + re.findall(r"title: '([^']+)'", missions + jobs) + [
+    w[0] + w[1:].lower() + '!' for w in re.findall(r"word: '([^']+)'", jobs)]
 keys += re.findall(r"'([А-ЯІЇЄҐ][а-яіїєґ ][^']*(?:!|\?|\.\.\.))'", main)
 SAME = {'Мотоцикл': 'Мотоцикл!', 'Чорний бус': 'Чорний бус!', 'Самокат': 'Самокат!'}  # записано лише зі знаком оклику
 out, miss = {}, []

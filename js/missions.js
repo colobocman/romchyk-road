@@ -1,7 +1,7 @@
 // Місія на фініші: у кожної машини своя робота. Тут правила й малюнки, стани гри — у main.js.
 (function (root) {
   'use strict';
-  const missions = {};
+  const missions = { EXTRA: {} }; // EXTRA — другі роботи з jobs.js
 
   // rub — тримай або води пальцем; tap — торкнись; drag — перетягни на місце.
   // say — фраза для голосу; поки запису немає, гра мовчить і показує рукою.
@@ -117,6 +117,7 @@
       who.forEach(function (w, i) { m.homes.push({ x: 430 + i * (430 / (who.length - 1)), y: 380, key: w, who: FOOD[w][0] }); });
       shuffled(who, rng).forEach(function (w, i) { items.push({ x: 380 + i * 140, y: 512, key: w, pic: FOOD[w][1] }); });
     }
+    if (missions.EXTRA[id]) missions.EXTRA[id](m, items, rng, round);
     items.forEach(function (it) { it.hx = it.x; it.hy = it.y; it.left = it.need || 0; it.done = false; it.t = 0; });
     m.total = m.total || items.length;
     const turn = m.turn = function (it) { return !m.order || !items.some(function (q) { return !q.done && q.num < it.num; }); };
@@ -210,6 +211,7 @@
       const h = m.type === 'drag' ? home(it) : it;
       return [[it.x, it.y], [h.x, h.y]];
     };
+    if (missions.WIRE && missions.WIRE[m.type]) missions.WIRE[m.type](m, finish);
     return m;
   };
 
@@ -402,6 +404,7 @@
     DRAW[m.id](m, k);
   };
 
+  missions.tools = { pic: pic, box: box, shuffled: shuffled, DRAW: DRAW };
   root.missions = missions;
   if (typeof module !== 'undefined' && module.exports) module.exports = missions;
 })(typeof window !== 'undefined' ? (window.RG = window.RG || {}) : {});

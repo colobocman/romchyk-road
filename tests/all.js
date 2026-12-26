@@ -117,6 +117,7 @@ if (fs.existsSync(path.join(__dirname, '../js/main.js'))) {
 
 // --- місії на фініші ---
 const missions = require('../js/missions.js');
+require('../js/jobs.js');
 const solve = (m) => {
   let guard = 0;
   while (!m.done && guard++ < 60) {
@@ -202,6 +203,48 @@ check('місії: той самий рівень — та сама місія',
     });
   }
   check('місії: чужа домівка не приймає навіть із запасом', !wrongOk && !rightBad);
+}
+// --- другі роботи ---
+{
+  const jobs = [...new Set(Object.values(missions.SECOND))];
+  const play = (m, miss) => { // робимо те, що показує рука; miss — щоразу спершу помиляємось
+    let t = 0;
+    while (!m.done && t < 200) {
+      const h = m.hint();
+      if (!h) { m.update(0.05, 0); t += 0.05; continue; }
+      if (miss && (m.type === 'cards' || m.type === 'bells' || m.type === 'boxes') && t % 1 < 0.5) {
+        const bad = (m.answers && m.items.every((q) => q.done) ? m.answers : m.items).find((q) => !q.done && !q.off && !q.open && (q.x !== h[0][0] || q.y !== h[0][1]));
+        if (bad) { m.move(bad.x, bad.y, 0, true); m.up(0); m.update(0.55, 0); t += 0.55; continue; }
+      }
+      m.move(h[0][0], h[0][1], 0, true); if (!m.done) m.move(h[1][0], h[1][1], 0); m.up(0); m.update(0.1, 0); t += 0.1;
+    }
+    return m.done;
+  };
+  for (const id of jobs) {
+    let fine = true, alone = true, miss = true, inside = true, apart = 1e9;
+    for (let n = 0; n < 60; n++) {
+      const m = missions.create(id, n);
+      inside = inside && m.items.concat(m.homes).every((q) => q.x >= 60 && q.x <= 960 && q.y >= 90 && q.y <= 520);
+      if (id !== 'paint') m.items.forEach((a, i) => m.items.forEach((b, j) => { if (j > i) apart = Math.min(apart, Math.hypot(a.x - b.x, a.y - b.y)); }));
+      fine = play(m) && fine;
+      miss = play(missions.create(id, n), true) && miss;
+      const a = missions.create(id, n);
+      for (let t = 0; t < 700 && !a.done; t += 0.05) a.update(0.05, 0);
+      alone = alone && a.done;
+    }
+    check(id + ': у межах екрана й не зливається (' + Math.round(apart) + ')', inside && apart >= 90);
+    check(id + ': проходиться', fine);
+    check(id + ': з помилками теж проходиться', miss);
+    check(id + ': без дотиків завершується', alone);
+  }
+  for (let n = 0; n < 60; n++) {
+    const b = missions.create('boxes', n);
+    check('коробки: правильна відповідь є одна ' + n, b.sum <= 10 && b.sum === b.items.reduce((s, q) => s + q.count, 0) && b.answers.filter((q) => q.v === b.sum).length === 1 && b.answers.every((q) => q.v > 0 && q.v <= 10));
+  }
+  const seen = new Set();
+  for (let n = 0; n < 60; n++) seen.add(missions.forLevel(core.CARS[n % 9].id, n).id);
+  check('трапляються всі роботи', seen.size === 9 + jobs.length);
+  check('предмети названо вголос', missions.THINGS.every((q) => voice[q.word[0] + q.word.slice(1).toLowerCase() + '!']));
 }
 check('злиття прогресу: стара вкладка не стирає', JSON.stringify(core.merge(core.load('{"level":3,"abc":9,"stars":1}'), '{"level":41,"abc":2,"stars":153}')) === '{"level":41,"abc":9,"stars":153}');
 const silent = Object.values(missions.LIST).map((m) => m.title).filter((x) => !voice[x]);
