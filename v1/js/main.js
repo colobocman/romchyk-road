@@ -663,7 +663,7 @@
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
-  window.addEventListener('pointerdown', function () { audio.wake(); }, true);
+  ['pointerdown', 'pointerup', 'touchend'].forEach(function (n) { window.addEventListener(n, function () { audio.wake(); }, true); }); // iPhone зараховує дотик, коли палець відпустили
   window.addEventListener('blur', function () { finger = null; raw = null; });
   ['touchstart', 'touchmove'].forEach(function (n) {
     canvas.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); // жодного гортання й масштабу

@@ -1,5 +1,5 @@
 // Попередня версія гри. Живе окремо: свій кеш (rb1-), старі ключі прогресу.
-const CACHE = 'rb1-v1';
+const CACHE = 'rb1-v2';
 const FILES = [
   './', './index.html', './manifest.json', './icon.svg',
   './assets/icon-192.png', './assets/icon-512.png', './assets/icon-180.png',
