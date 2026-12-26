@@ -179,7 +179,7 @@
     const low = s === 5 ? 5 : 1 + Math.floor(rng() * (10 - len)), first = step > 0 ? low : low + len, cols = [];
     for (let i = 0; i < 5; i++) { // два перші числа дано: з них видно правило
       const v = first + step * i;
-      cols.push({ v: String(v), wrong: i > 1 ? near(v, lap > 3 ? 2 : 1, rng) : [] });
+      cols.push({ v: String(v), wrong: i > 1 ? near(v, lap > 1 ? 2 : 1, rng) : [] });
     }
     return cols;
   }
@@ -223,7 +223,7 @@
     const p = ROWS[lap % ROWS.length], tiles = shuffled(TILES[Math.floor(rng() * TILES.length)], rng), given = p.slice(0, 3) === 'ABA' && p[3] === 'B' ? 3 : 4;
     return p.split('').map(function (c, i) {
       const v = tiles['ABC'.indexOf(c)];
-      return { v: v, wrong: i < given ? [] : shuffled(tiles.filter(function (x) { return x !== v; }), rng).slice(0, lap > 2 ? 2 : 1), stat: '' };
+      return { v: v, wrong: i < given ? [] : shuffled(tiles.filter(function (x) { return x !== v; }), rng).slice(0, lap > 1 ? 2 : 1), stat: '' };
     });
   }
   function wordCols(w, lap, rng) {
@@ -258,11 +258,13 @@
     lv.paths = [way(p, q, lv.dots.map(function (d) { return [d.x, d.y]; }))];
   }
 
+  // Слово складають двічі за коло; ряд чисел по черзі з візерунком.
   // Одинадцять видів: не ділиться ні на 6 світів, ні на 9 машин, тож поєднання щоразу інші. Чисел — два з одинадцяти.
-  const KINDS = core.KINDS = ['storm', 'spell', 'letter', 'pairs', 'isles', 'sums', 'letter', 'row', 'read', 'steps', 'cave'];
+  const KINDS = core.KINDS = ['storm', 'spell', 'letter', 'pairs', 'isles', 'sums', 'letter', 'spell', 'read', 'steps', 'cave'];
   const CLOUD = core.CLOUD = 42;
-  core.makeLevel = function (n, letterIndex, tall) {
-    const rng = rngOf(n), lap = Math.floor(n / KINDS.length), grow = Math.min(1, n / 50), kind = KINDS[n % KINDS.length];
+  core.makeLevel = function (n, letterIndex, tall, ease) { // ease — на скільки кіл завдання легші, ніж належить рівню
+    const round = Math.floor(n / KINDS.length), lap = Math.max(0, round - (ease || 0)), grow = Math.min(1, Math.max(0, n - (ease || 0) * KINDS.length) / 50);
+    const rng = rngOf(n), kind = n % KINDS.length === 9 && round % 2 ? 'row' : KINDS[n % KINDS.length];
     const between = function (a, b) { return a + (b - a) * rng(); };
     const lv = { n: n, lap: lap, kind: kind, land: kind, theme: core.THEMES[n % core.THEMES.length], car: core.CARS[n % core.CARS.length], stars: [], dots: [], decoys: [], clouds: [], letter: null, pick: null, word: null, paths: [] };
     const banks = function (a, b, y0, y1) { lv.platforms = [{ x0: -900, x1: a, y: y0 }, { x0: b, x1: W + 900, y: y1 }]; };
@@ -272,10 +274,10 @@
       return [x, over ? y - 82 : y + 88];
     };
     const make = { steps: stepCols, sums: sumCols, pairs: pairCols, read: readCols, row: rowCols }[kind];
-    if (kind === 'spell') lv.word = core.WORDS[lap < 14 ? lap : 4 + (lap * 7) % (core.WORDS.length - 4)];
+    if (kind === 'spell') { const w = round * 2 + (n % KINDS.length > 1 ? 1 : 0); lv.word = core.WORDS[w < core.WORDS.length ? w : 4 + (w * 7) % (core.WORDS.length - 4)]; }
     if (make || lv.word) {
       lv.ask = kind === 'sums' || kind === 'pairs' || kind === 'read'; // у кожної колонки своє запитання
-      const all = lv.word ? wordCols(lv.word, lap, rng) : make(lap, rng);
+      const all = lv.word ? wordCols(lv.word, lap, rng) : make(kind === 'steps' || kind === 'row' ? lap >> 1 : lap, rng);
       if (tall) all.forEach(function (c) { c.wrong = c.wrong.slice(0, 1); }); // вертикальний телефон: дві відповіді, зате великі
       const cols = trim(lv, all), half = (cols.length + 1) * 50;
       banks(500 - half, 500 + half, 390, 390);
@@ -309,7 +311,8 @@
         banks(330, 670, 390, 390 - Math.round(between(0, 40)));
         lv.paths = [way(lv.platforms[0], lv.platforms[1], [cloud(500, rng() < 0.7)])];
       }
-      const fit = core.WORDS.filter(function (w) { return w[0].indexOf(lv.letter) >= 0; });
+      let fit = core.WORDS.filter(function (w) { return w[0].indexOf(lv.letter) >= 0; });
+      if (round < 2) { const own = fit.filter(function (w) { return core.WORDS.indexOf(w) < 4; }); if (own.length) fit = own; } // спершу лише мама, тато, баба, Ромчик
       if (fit.length) { // якої літери бракує слову — спершу вибрати, тоді написати
         const w = fit[Math.floor(rng() * fit.length)];
         const rest = core.POPULAR.filter(function (c) { return w[0].indexOf(c) < 0; });
@@ -532,7 +535,7 @@
 
   // --- прогрес ---
   core.load = function (str) {
-    const p = { level: 0, abc: 0, stars: 0 }; // abc — скільки літер обведено
+    const p = { level: 0, abc: 0, stars: 0, ease: 0, calm: 0 }; // abc — скільки літер обведено; ease — на скільки кіл легше; calm — легких рівнів підряд
     try {
       const d = JSON.parse(str) || {};
       Object.keys(p).forEach(function (k) { if (typeof d[k] === 'number' && d[k] >= 0 && isFinite(d[k])) p[k] = Math.floor(d[k]); });
@@ -543,8 +546,16 @@
   // Гру могли пройти далі в іншій вкладці: беремо більше з обох, щоб стара вкладка нічого не стерла.
   core.merge = function (p, str) {
     const q = core.load(str);
-    Object.keys(p).forEach(function (k) { p[k] = Math.max(p[k], q[k] || 0); });
+    Object.keys(p).forEach(function (k) { if (k !== 'ease' && k !== 'calm') p[k] = Math.max(p[k], q[k] || 0); });
     return p;
+  };
+  // Рівень скінчено, miss — скільки разів не вийшло. Важко — далі на коло легше; два легкі рівні підряд — повертаємось.
+  // Вид рівня, світ і машина йдуть далі, хоч як складно.
+  core.adapt = function (p, miss) {
+    if (miss >= 3) { p.ease = Math.min(3, p.ease + 1, Math.floor(p.level / KINDS.length)); p.calm = 0; }
+    else if (miss > 1) p.calm = 0;
+    else if (++p.calm > 1) { p.ease = Math.max(0, p.ease - 1); p.calm = 0; }
+    return p.ease;
   };
 
   root.core = core;

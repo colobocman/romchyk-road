@@ -81,7 +81,7 @@ for (let n = 0; n < 200; n++) {
   check('у колонці всі різні ' + n, cols(lv).every((c) => new Set(c.map((d) => d.v)).size === c.length && c.every((p, i) => c.every((q, j) => i === j || Math.abs(p.y - q.y) > lv.r * 2))));
   check('зірка за кожну відповідь ' + n, lv.stars.length === lv.dots.filter((d) => d.open).length && lv.stars.length > 1);
   lv.dots.forEach((d, i) => { check('влучання ' + n, core.touchDot(lv, i, d.x, d.y).good === d); cols(lv)[i].slice(1).forEach((q) => check('хибна ' + n, core.touchDot(lv, i, q.x, q.y).bad === q)); });
-  if (lv.kind === 'steps') check('ряд чисел ' + n, nums.every((v, i) => v >= 1 && v <= (lv.lap % 6 === 5 ? 25 : 10) && (!i || v - nums[i - 1] === core.STEPS[lv.lap % 6])) && !lv.dots[0].open && lv.dots[1].open);
+  if (lv.kind === 'steps') check('ряд чисел ' + n, nums.every((v, i) => v >= 1 && v <= ((lv.lap >> 1) % 6 === 5 ? 25 : 10) && (!i || v - nums[i - 1] === core.STEPS[(lv.lap >> 1) % 6])) && !lv.dots[0].open && lv.dots[1].open);
   if (lv.kind === 'spell') check('слово ' + n, lv.lead.concat(lv.dots.map((d) => d.v)).join('') === lv.word[0] && (lv.word[0].length < 5 || lv.word[0] === 'РОМЧИК'));
   if (lv.kind === 'pairs') lv.dots.forEach((d) => d.say.forEach((k) => check('запис: ' + k, voice[k])));
   if (lv.kind === 'read') lv.dots.forEach((d) => check('картинка до слова ' + d.q, core.WORDS.find((w) => w[0] === d.q)[1] === d.v));
@@ -93,7 +93,7 @@ for (let n = 0; n < 200; n++) {
   });
 }
 check('види рівнів чергуються', core.KINDS.every((k, n) => core.makeLevel(n, 0).kind === k));
-check('перші слова: мама, тато, баба, Ромчик', [0, 1, 2, 3].map((l) => core.makeLevel(1 + l * 11, 0).word[0]).join() === 'МАМА,ТАТО,БАБА,РОМЧИК');
+check('перші слова: мама, тато, баба, Ромчик', [1, 7, 12, 18].map((l) => core.makeLevel(l, 0).word[0]).join() === 'МАМА,ТАТО,БАБА,РОМЧИК');
 for (let i = 0; i < 50; i++) {
   const k = core.makeLevel(2, i).pick, l = core.letterAt(i);
   if (k) check('бракує літери ' + l, k.word[0][k.at] === l && k.opts.length === 3 && k.opts.filter((c) => k.word[0].includes(c)).join() === l);
@@ -246,7 +246,21 @@ check('місії: той самий рівень — та сама місія',
   check('трапляються всі роботи', seen.size === 9 + jobs.length);
   check('предмети названо вголос', missions.THINGS.every((q) => voice[q.word[0] + q.word.slice(1).toLowerCase() + '!']));
 }
-check('злиття прогресу: стара вкладка не стирає', JSON.stringify(core.merge(core.load('{"level":3,"abc":9,"stars":1}'), '{"level":41,"abc":2,"stars":153}')) === '{"level":41,"abc":9,"stars":153}');
+{ // складність: важко — легше, легко — назад; на вигляді рівня це не позначається
+  const p = core.load('{"level":40}');
+  check('важко — на коло легше, не більш як на три', [5, 9, 3, 4].map((m) => core.adapt(p, m)).join() === '1,2,3,3');
+  check('два легкі рівні — повертаємось', [0, 1, 0, 2, 0, 0].map((m) => core.adapt(p, m)).join() === '3,2,2,2,2,1');
+  check('на першому колі легшати нема куди', core.adapt(core.load('{"level":5}'), 9) === 0);
+  check('легшання зберігається', core.load(JSON.stringify(p)).ease === 1);
+  for (let n = 11; n < 60; n++) {
+    const a = core.makeLevel(n, 3, false, 0), b = core.makeLevel(n, 3, false, 2);
+    check('легше: той самий вид і машина ' + n, a.kind === b.kind && a.theme === b.theme && a.car === b.car && b.decoys.length <= a.decoys.length + 1 && String(a.word) === String(b.word));
+  }
+  const early = [];
+  for (let n = 0, abc = 0; n < 22; n++) { const l = core.makeLevel(n, abc); if (l.letter) { abc++; early.push(l.pick.word[0]); } if (l.word) early.push(l.word[0]); }
+  check('перші два кола — лише чотири перші слова: ' + early, early.length === 8 && early.every((w) => ['МАМА', 'ТАТО', 'БАБА', 'РОМЧИК'].includes(w)));
+}
+check('злиття прогресу: стара вкладка не стирає', JSON.stringify(core.merge(core.load('{"level":3,"abc":9,"stars":1}'), '{"level":41,"abc":2,"stars":153}')) === '{"level":41,"abc":9,"stars":153,"ease":0,"calm":0}');
 const silent = Object.values(missions.LIST).map((m) => m.title).filter((x) => !voice[x]);
 check('усі місії озвучено: ' + silent.join(' | '), !silent.length);
 check('усі машини озвучено', core.CARS.every((c) => voice[c.label]));

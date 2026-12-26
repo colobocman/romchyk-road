@@ -84,7 +84,7 @@
   function openLevel(first) {
     if (updateReady) { location.reload(); return; }
     core.merge(progress, read(KEY));
-    lv = core.makeLevel(progress.level, progress.abc, window.innerHeight > window.innerWidth);
+    lv = core.makeLevel(progress.level, progress.abc, window.innerHeight > window.innerWidth, progress.ease);
     theme = THEMES[lv.theme];
     world = core.createWorld(lv);
     world.onStar = function (s) {
@@ -93,7 +93,7 @@
       if (s.ch) audio.speak('Це буква ' + s.ch + '!', true);
     };
     trace = lv.letter ? core.createTrace(lv.letter) : null;
-    mission = missions.forLevel(lv.car.id, lv.n);
+    mission = missions.forLevel(lv.car.id, lv.n, progress.ease);
     raw = null; finger = null; fails = 0; dotI = 0; bits = []; gate = 0; zaps = 0; flash = null; picked = {};
     $('next').hidden = true;
     buttons();
@@ -185,6 +185,7 @@
     for (let i = 0; i < 5; i++) spark(200 + i * 150, 140, 16, PARTY);
     core.merge(progress, read(KEY));
     progress.level++;
+    core.adapt(progress, fails * 2 + Math.floor(zaps / 2) + Object.keys(picked).length + lv.decoys.filter(function (d) { return d.off; }).length);
     if (root.stats) root.stats.level(lv.car.label);
     if (lv.letter) progress.abc++;
     progress.stars += lv.stars.filter(function (s) { return s.got; }).length;

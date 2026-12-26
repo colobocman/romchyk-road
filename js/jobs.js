@@ -19,9 +19,11 @@
 
   // Яка машина має другу роботу. Чергуємо: одне коло — своя, наступне — друга; сусідні машини не збігаються.
   const SECOND = missions.SECOND = { car: 'paint', tractor: 'sizes', police: 'shadow', truck: 'bells', firetruck: 'moms', bus: 'cards', moto: 'paint', van: 'boxes', scooter: 'paint' };
-  missions.forLevel = function (car, n) {
-    const i = n % 9, round = Math.floor(n / 9), half = Math.floor(round / 2);
-    return (round + i) % 2 ? missions.create(SECOND[car], i + 9 * half) : missions.create(car, i + 9 * half);
+  // ease — на скільки кіл легше; малюнки й будівлі важчими не бувають, тож ідуть далі.
+  missions.forLevel = function (car, n, ease) {
+    const i = n % 9, round = Math.floor(n / 9), id = (round + i) % 2 ? SECOND[car] : car;
+    const half = Math.floor(Math.max(0, round - (id === 'paint' || id === 'truck' ? 0 : ease || 0)) / 2);
+    return missions.create(id, i + 9 * half);
   };
 
   // --- предмети, які домальовує дитина: штрихи в квадраті 0..1 ---
