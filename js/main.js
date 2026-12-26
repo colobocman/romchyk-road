@@ -814,11 +814,12 @@
 
   let last = 0;
   function frame(now) {
+    requestAnimationFrame(frame); // першим: один збій кадру не зупиняє гру
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
+    if (Math.round(view.w * view.s) !== window.innerWidth || Math.round(view.h * view.s) !== window.innerHeight) resize(); // iPhone після повороту повідомляє розмір із запізненням
     update(dt);
     draw();
-    requestAnimationFrame(frame);
   }
 
   // --- кнопки ---
@@ -847,7 +848,8 @@
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
-  window.addEventListener('pointerdown', function () { audio.wake(); }, true);
+  // iPhone зараховує дотик лише тоді, коли палець відпустили: самого pointerdown замало, щоб повернути звук після дзвінка.
+  ['pointerdown', 'pointerup', 'touchend'].forEach(function (n) { window.addEventListener(n, function () { audio.wake(); }, true); });
   window.addEventListener('blur', function () { finger = null; raw = null; });
   ['touchstart', 'touchmove'].forEach(function (n) {
     canvas.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); // жодного гортання й масштабу

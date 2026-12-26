@@ -1,4 +1,4 @@
-const CACHE = 'rb-v21';
+const CACHE = 'rb-v22';
 const FILES = [
   './', './index.html', './manifest.json', './icon.svg',
   './assets/icon-192.png', './assets/icon-512.png', './assets/icon-180.png',
@@ -9,7 +9,7 @@ self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE)
       .then(function (cache) { return cache.addAll(FILES.map(function (f) {
-        return new Request(f, { cache: 'reload' }); // повз HTTP-кеш, інакше в нову версію потрапляють старі файли
+        return new Request(f, { cache: 'no-cache' }); // питаємо сервер про кожен файл: старе не потрапить, а незмінене не качаємо вдруге
       })); })
       .then(function () { return self.skipWaiting(); })
   );
