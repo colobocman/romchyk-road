@@ -42,6 +42,8 @@
 - `js/core.js` — рівні, літери, фізика (без малювання); `js/main.js` — стани, палець, картинка.
 - `js/missions.js` — місії на фініші: правила й малюнки.
 - `js/art.js` і `js/voice-data.js` збирає `python3 tools/build.py` із сусідніх `romchyk-game` і `romchyk-racing`.
+- На вертикальному екрані камера (`aim` у `main.js`) підходить до прірви, а на місії — до роботи (`missions.FRAME`).
+- Чого ще не начитано — у `voice-wants.md`; `tools/build.py` підхопить записи сам.
 - `node tests/all.js` — перевірки. Після змін підніми `CACHE` у `sw.js`.
 - Голос — лише записи Gemini TTS (Leda); тексти й записи лежать у `romchyk-racing/tools/voice`.
 
