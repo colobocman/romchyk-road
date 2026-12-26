@@ -226,8 +226,10 @@
       return { v: v, wrong: i < given ? [] : shuffled(tiles.filter(function (x) { return x !== v; }), rng).slice(0, lap > 1 ? 2 : 1), stat: '' };
     });
   }
+  // Чи годиться літера в хибні: її немає в слові, і це не двійник І–И (КІТ і КИТ — обидва справжні слова).
+  const alien = function (word, c) { return word.indexOf(c) < 0 && !(c === 'И' && word.indexOf('І') >= 0) && !(c === 'І' && word.indexOf('И') >= 0); };
   function wordCols(w, lap, rng) {
-    const rest = core.POPULAR.concat(['Я', 'З', 'Б', 'Г', 'Ч']).filter(function (c) { return w[0].indexOf(c) < 0; });
+    const rest = core.POPULAR.concat(['Я', 'З', 'Б', 'Г', 'Ч']).filter(function (c) { return alien(w[0], c); });
     return w[0].split('').map(function (ch) { return { v: ch, wrong: shuffled(rest, rng).slice(0, lap > 2 && w[0].length < 6 ? 2 : 1), stat: 'letter' }; });
   }
   // Розставити колонки над прірвою й провести дорогу через правильні бульбашки.
@@ -315,7 +317,7 @@
       if (round < 2) { const own = fit.filter(function (w) { return core.WORDS.indexOf(w) < 4; }); if (own.length) fit = own; } // спершу лише мама, тато, баба, Ромчик
       if (fit.length) { // якої літери бракує слову — спершу вибрати, тоді написати
         const w = fit[Math.floor(rng() * fit.length)];
-        const rest = core.POPULAR.filter(function (c) { return w[0].indexOf(c) < 0; });
+        const rest = core.POPULAR.filter(function (c) { return alien(w[0], c); });
         lv.pick = { word: w, at: w[0].indexOf(lv.letter), opts: shuffled([lv.letter].concat(shuffled(rest, rng).slice(0, 2)), rng) };
       }
     } else { // острови: щокола інша місцевість

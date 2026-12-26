@@ -260,6 +260,16 @@ check('місії: той самий рівень — та сама місія',
   for (let n = 0, abc = 0; n < 22; n++) { const l = core.makeLevel(n, abc); if (l.letter) { abc++; early.push(l.pick.word[0]); } if (l.word) early.push(l.word[0]); }
   check('перші два кола — лише чотири перші слова: ' + early, early.length === 8 && early.every((w) => ['МАМА', 'ТАТО', 'БАБА', 'РОМЧИК'].includes(w)));
 }
+{
+  const twin = (word, c) => (c === 'И' && word.includes('І')) || (c === 'І' && word.includes('И'));
+  let twins = 0;
+  for (let n = 0; n < 400; n++) {
+    const l = core.makeLevel(n, n);
+    if (l.word) twins += l.decoys.filter((d) => twin(l.word[0], d.v)).length;
+    if (l.pick) twins += l.pick.opts.filter((c) => c !== l.letter && twin(l.pick.word[0], c)).length;
+  }
+  check('І та И не стоять поруч як варіанти: ' + twins, !twins);
+}
 check('злиття прогресу: стара вкладка не стирає', JSON.stringify(core.merge(core.load('{"level":3,"abc":9,"stars":1}'), '{"level":41,"abc":2,"stars":153}')) === '{"level":41,"abc":9,"stars":153,"ease":0,"calm":0}');
 const silent = Object.values(missions.LIST).map((m) => m.title).filter((x) => !voice[x]);
 check('усі місії озвучено: ' + silent.join(' | '), !silent.length);
