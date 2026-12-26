@@ -52,6 +52,8 @@
       span = Math.min(core.W, 2 * Math.max(x - a + 195, b - x + 130));
       if (state === 'drive' && finger === null) x = world.x();
     }
+    const f = state === 'mission' && missions.FRAME[mission.id];
+    if (f) { x = (f[0] + f[1]) / 2; span = f[1] - f[0]; }
     const k = 1 - Math.exp(-dt * 4);
     if (Math.abs(span - cam.span) + Math.abs(x - cam.x) < 0.5) return;
     cam.x += (x - cam.x) * k; cam.span += (span - cam.span) * k;
@@ -723,7 +725,7 @@
     kit.t = t; kit.theme = theme; kit.view = view;
     missions.draw(mission, kit);
     if (state === 'mission') {
-      text(mission.icon + ' ' + mission.title, 500, 58, 44, '#fff', '#1d6fb8');
+      text(mission.icon + ' ' + mission.title, mid(), 58, 44, '#fff', '#1d6fb8');
       const h = mission.finger ? null : mission.hint();
       if (h && mission.idle > (mission.order || lv.car.id === 'van' || lv.car.id === 'tractor' ? 9 : lv.car.id === 'police' ? 7 : lv.n < 9 ? 2.5 : 5)) {
         const k = Math.min(1, (t % 1.9) / 1.4);
