@@ -75,13 +75,14 @@ for (let n = 0; n < 200; n++) {
     check('хмари ' + n, lv.clouds.length >= 1 && lv.clouds.every((c) => c.x - c.r > a.x1 + 20 && c.x + c.r < b.x0 - 20));
   }
   if (!lv.dots.length) continue;
-  const nums = lv.dots.map((d) => Number(d.v));
-  check('бульбашки в межах екрана ' + n, lv.dots.concat(lv.decoys).every((d) => d.y - lv.r > 180 && d.y + lv.r < core.WATER && d.x > 230 && d.x < 770));
+  const nums = lv.lead.concat(lv.dots.map((d) => d.v)).map(Number);
+  check('не більш як чотири колонки ' + n, lv.dots.length <= 4 && core.makeLevel(n, n, true).decoys.length <= 4);
+  check('бульбашки в межах екрана ' + n, lv.dots.concat(lv.decoys).every((d) => d.y - lv.r > 172 && d.y + lv.r < core.WATER && d.x > 230 && d.x < 770));
   check('у колонці всі різні ' + n, cols(lv).every((c) => new Set(c.map((d) => d.v)).size === c.length && c.every((p, i) => c.every((q, j) => i === j || Math.abs(p.y - q.y) > lv.r * 2))));
   check('зірка за кожну відповідь ' + n, lv.stars.length === lv.dots.filter((d) => d.open).length && lv.stars.length > 1);
   lv.dots.forEach((d, i) => { check('влучання ' + n, core.touchDot(lv, i, d.x, d.y).good === d); cols(lv)[i].slice(1).forEach((q) => check('хибна ' + n, core.touchDot(lv, i, q.x, q.y).bad === q)); });
-  if (lv.kind === 'steps') check('ряд чисел ' + n, nums.every((v, i) => v >= 1 && v <= (lv.lap % 6 === 5 ? 25 : 10) && (!i || v - nums[i - 1] === core.STEPS[lv.lap % 6])) && !lv.dots[0].open && !lv.dots[1].open);
-  if (lv.kind === 'spell') check('слово ' + n, lv.dots.map((d) => d.v).join('') === lv.word[0] && (lv.word[0].length < 5 || lv.word[0] === 'РОМЧИК'));
+  if (lv.kind === 'steps') check('ряд чисел ' + n, nums.every((v, i) => v >= 1 && v <= (lv.lap % 6 === 5 ? 25 : 10) && (!i || v - nums[i - 1] === core.STEPS[lv.lap % 6])) && !lv.dots[0].open && lv.dots[1].open);
+  if (lv.kind === 'spell') check('слово ' + n, lv.lead.concat(lv.dots.map((d) => d.v)).join('') === lv.word[0] && (lv.word[0].length < 5 || lv.word[0] === 'РОМЧИК'));
   if (lv.kind === 'read') lv.dots.forEach((d) => check('картинка до слова ' + d.q, core.WORDS.find((w) => w[0] === d.q)[1] === d.v));
   if (lv.kind === 'sums') lv.dots.forEach((d) => {
     const parts = d.q.replace('?', d.v).replace('−', '-').split('=');
@@ -182,6 +183,7 @@ check('місії: той самий рівень — та сама місія',
       const m = on(id, r), nums = m.items.map((q) => q.num), last = m.items.find((q) => q.num === Math.max(...nums));
       check(id + ': різні числа до 10 ' + r, new Set(nums).size === nums.length && nums.every((v) => v > 0 && v <= 10));
       m.move(last.x, last.y, 0, true); for (let i = 0; i < 120; i++) m.update(1 / 60, 0);
+      check(id + ': хибне хитається, найменше блимає ' + r, m.waits === 1 && m.items.find((q) => q.num === Math.min(...nums)));
       check(id + ': найбільше число чекає ' + r, !last.done && last.left === last.need);
     }
   }

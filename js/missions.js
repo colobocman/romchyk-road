@@ -66,10 +66,11 @@
       m.others = [[490, 230, '🦉'], [640, 280, '🦇'], [780, 220, '🦉']].map(function (p) { return { x: p[0], y: p[1], pic: p[2] }; });
     } else if (id === 'tractor') {
       m.crop = CROPS[round % CROPS.length];
-      const other = CROPS[(round + 2) % CROPS.length], all = round ? 8 : 6, row = all / 2, good = (round ? 4 : 3) + (n % 2);
+      const other = CROPS[(round + 2) % CROPS.length], all = round ? 6 : 4, row = all / 2, good = round ? 3 + (n % 2) : 2;
       const kinds = shuffled(Array.from({ length: all }, function (_, i) { return i >= good; }), rng); // true — зайве, не збираємо
       const goal = m.goal = round % 3 === 2 ? 0 : Math.min(10, 6 + round + Math.floor(rng() * 2)); // збираємо все, що дорівнює цьому числу
       m.sign = true;
+      m.icon = m.crop;
       const used = {};
       for (let i = 0; i < all; i++) {
         let sum = '', v = goal, a = 0;
@@ -82,7 +83,7 @@
           } while (used[sum] && guard++ < 40);
           used[sum] = 1;
         }
-        items.push({ x: 420 + (i % row) * (460 / (row - 1)) + (i >= row ? 30 : 0), y: i >= row ? 325 : 435, wrong: kinds[i], sum: sum, pic: goal || !kinds[i] ? m.crop : other });
+        items.push({ x: 420 + (i % row) * (460 / (row - 1)) + (i >= row ? 30 : 0), y: i >= row ? 305 : 435, wrong: kinds[i], sum: sum, pic: goal || !kinds[i] ? m.crop : other });
       }
       m.total = good;
     } else if (id === 'bus') {
@@ -154,6 +155,7 @@
     };
     m.up = function (pad) {
       const it = m.held, f = m.finger;
+      m.last = null;
       m.finger = null; m.held = null;
       if (!it || m.done || !f) return null;
       let h = home(it);
@@ -176,6 +178,7 @@
       m.idle += dt;
       items.forEach(function (it) {
         it.t += dt;
+        it.shake = Math.max(0, (it.shake || 0) - dt); it.blink = Math.max(0, (it.blink || 0) - dt);
         if (it.back && it !== m.held) {
           const k = Math.min(1, dt * 9);
           it.x += (it.hx - it.x) * k; it.y += (it.hy - it.y) * k;
@@ -186,6 +189,13 @@
       if (m.type === 'rub' && m.finger) {
         const it = at(m.finger[0], m.finger[1], 72 + pad);
         if (it && turn(it)) { it.left -= dt; m.idle = 0; if (it.left <= 0) e = finish(it); }
+        // Затримався на не найменшому: річ хитається, а найменша блимає.
+        m.dwell = it && !turn(it) ? (m.over === it ? m.dwell : 0) + dt : 0; m.over = it;
+        if (m.dwell > 0.35 && m.last !== it) {
+          m.last = it; it.shake = 0.5; m.waits = (m.waits || 0) + 1;
+          items.forEach(function (q) { if (!q.done && turn(q)) q.blink = 1.6; });
+          return { type: 'wait', x: it.x, y: it.y };
+        }
       }
       if (!e && m.idle > (m.order ? 20 : 25)) { // задумався надовго — гра показує одну відповідь сама
         const it = items.filter(function (q) { return !q.done && !q.wrong && turn(q); })[0];
@@ -243,9 +253,12 @@
   function fly(it, tx, ty) { const e = Math.min(1, it.t / 0.5); return e >= 1 ? null : [it.hx + (tx - it.hx) * e, it.hy + (ty - it.hy) * e - Math.sin(e * Math.PI) * 120, 1 - e * 0.5]; }
 
   // Табличка з числом біля вогню чи квітки.
-  function tag(k, x, y, num, on) {
-    k.ctx.beginPath(); k.ctx.arc(x, y, 25, 0, 7); k.ctx.fillStyle = on ? '#43a047' : '#fff'; k.ctx.fill(); k.pen(on ? '#fff' : '#ff8f00', 4);
-    k.text(String(num), x, y + 2, 28, on ? '#fff' : '#263238');
+  function tag(k, x, y, num, on, it) {
+    x += it.shake ? Math.sin(k.t * 45) * 9 : 0;
+    const r = 32 + (it.blink ? Math.abs(Math.sin(k.t * 7)) * 12 : 0);
+    if (it.blink) on = true;
+    k.ctx.beginPath(); k.ctx.arc(x, y, r, 0, 7); k.ctx.fillStyle = on ? '#43a047' : '#fff'; k.ctx.fill(); k.pen(on ? '#fff' : '#ff8f00', 4);
+    k.text(String(num), x, y + 2, 38, on ? '#fff' : '#263238');
   }
 
   const DRAW = {
@@ -279,7 +292,7 @@
         if (safe) { if (it) pic(k, '😺', w[0], w[1] + 4, 46); return; }
         const s = 0.45 + 0.55 * it.left / it.need;
         pic(k, '🔥', w[0] + Math.sin(k.t * 11 + w[0]) * 3, w[1] - 6 - 12 * s, 92 * s * (1 + Math.sin(k.t * 13 + w[1]) * 0.07));
-        tag(k, w[0], w[1] + 24, it.num, it.left < it.need);
+        tag(k, w[0], w[1] + 24, it.num, it.left < it.need, it);
       });
       k.car(205, FLOOR, 2);
       if (m.finger && !m.done) stream(k, 330, 320, m.finger[0], m.finger[1]);
@@ -291,7 +304,7 @@
         k.ctx.beginPath(); k.ctx.moveTo(it.x, FLOOR - 22); k.ctx.lineTo(it.x + Math.sin(k.t * 2 + it.x) * 5 * g, FLOOR - 22 - h); k.pen('#43a047', 9);
         const top = FLOOR - 22 - h;
         if (it.done) pic(k, it.pic, it.x + Math.sin(k.t * 2 + it.x) * 5, top, 92 * (1 + Math.max(0, 0.4 - it.t)));
-        else { pic(k, '🌱', it.x, top, 46 + g * 16); tag(k, it.x, FLOOR - 6, it.num, g > 0); }
+        else { pic(k, '🌱', it.x, top, 46 + g * 16); tag(k, it.x, FLOOR - 6, it.num, g > 0, it); }
       });
       k.car(170, FLOOR, 2.3);
       if (m.finger) {
@@ -316,10 +329,10 @@
       m.items.forEach(function (it, i) { if (it.done) dog(it, m.done ? 420 + i * (m.items.length > 2 ? 145 : 170) : 75 + i * 130, (m.done ? FLOOR : 545) - Math.abs(Math.sin(k.t * 7 + i)) * 24, m.done ? 1.5 : 0.75); });
     },
     tractor: function (m, k) {
-      box(k, 340, FLOOR - 16, 640, 36, 14, '#7a4a26'); box(k, 370, FLOOR - 116, 610, 30, 14, '#7a4a26');
+      box(k, 340, FLOOR - 16, 640, 36, 14, '#7a4a26'); box(k, 370, FLOOR - 132, 610, 30, 14, '#7a4a26');
       m.items.forEach(function (it, i) { if (it.done) return;
         pic(k, it.pic, it.x, it.y + Math.sin(k.t * 3 + i) * 4, 88);
-        if (it.sum) { box(k, it.x - 44, it.y + 12, 88, 38, 12, '#fff'); k.pen('#43a047', 3); k.text(it.sum, it.x, it.y + 32, 30, '#1b5e20'); }
+        if (it.sum) { box(k, it.x - 60, it.y + 6, 120, 50, 14, '#fff'); k.pen('#43a047', 3); k.text(it.sum, it.x, it.y + 32, 42, '#1b5e20'); }
       });
       const side = Math.max(0, 20 - k.view.ox - 96); // табличка завжди в кадрі
       if (m.sign) { k.ctx.save(); k.ctx.translate(side, 0); box(k, 96, 128, 190, 118, 24, '#fff'); k.pen('#43a047', 8); if (m.goal) { pic(k, m.crop, 140, 188, 64); k.text('=' + m.goal, 224, 190, 58, '#1b5e20'); } else { pic(k, '🔎', 148, 188, 60); pic(k, m.crop, 230, 188, 84); } k.ctx.restore(); } // що саме збираємо

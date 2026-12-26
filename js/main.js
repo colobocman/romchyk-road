@@ -49,7 +49,7 @@
     let x = core.W / 2, span = core.W;
     if (lv && ['pick', 'trace', 'draw', 'drive', 'splash'].indexOf(state) >= 0) {
       const a = lv.platforms[0].x1, b = lv.platforms[lv.platforms.length - 1].x0;
-      span = Math.min(core.W, 2 * Math.max(x - a + 195, b - x + 130));
+      span = Math.min(core.W, 2 * Math.max(x - a + (lv.dots.length ? 140 : 195), b - x + 110));
       if (state === 'drive' && finger === null) x = world.x();
     }
     const f = state === 'mission' && missions.FRAME[mission.id];
@@ -82,7 +82,7 @@
   function openLevel(first) {
     if (updateReady) { location.reload(); return; }
     core.merge(progress, read(KEY));
-    lv = core.makeLevel(progress.level, progress.abc);
+    lv = core.makeLevel(progress.level, progress.abc, window.innerHeight > window.innerWidth);
     theme = THEMES[lv.theme];
     world = core.createWorld(lv);
     world.onStar = function (s) {
@@ -109,7 +109,7 @@
       if (lv.pick) {
         setState('pick');
         sayWord(lv.pick.word);
-        audio.speak(lv.pick.at ? 'Склади слово!' : 'Яка перша літера?', true);
+        if (lv.pick.at) sayAny('Якої літери бракує?', 'Склади слово!'); else sayAny('Яка перша літера?');
       } else { setState('trace'); audio.speak('Це буква ' + lv.letter + '!', true); }
     } else {
       setState('draw');
@@ -213,10 +213,12 @@
     audio.engine(0);
     audio.sfx('honk');
     audio.speak(mission.title);
+    if (mission.order) sayAny('Від меншого до більшого!');
   }
   function onMission(e) {
     if (!e) return;
     if (e.type === 'back') { audio.sfx('pop'); return; }
+    if (e.type === 'wait') { audio.sfx('pop'); if (mission.waits % 2) sayAny('Від меншого до більшого!'); return; }
     spark(e.x, e.y, 16, GOLD);
     audio.star(Math.min(6, e.n));
     if (mission.type === 'tap' && e.n <= 10) audio.speak(e.n + '!');
@@ -690,7 +692,7 @@
 
   // Картка вгорі: слово з картинкою, ряд чисел або приклад.
   function askDraw() {
-    const all = dotI === lv.dots.length, y = 112 + (all ? Math.sin(t * 5) * 5 : 0), n = lv.dots.length;
+    const all = dotI === lv.dots.length, y = 112 + (all ? Math.sin(t * 5) * 5 : 0), n = lv.dots.length, lead = lv.lead.length;
     const plate = function (w) { ctx.fillStyle = '#fffdf2'; art.rr(mid() - w / 2, y - 52, w, 104, 28); ctx.fill(); pen(all ? '#43a047' : '#ffb703', 6); };
     if (lv.ask) {
       const d = lv.dots[Math.min(dotI, n - 1)], sum = lv.kind === 'sums', open = d.q.indexOf('?') >= 0;
@@ -702,11 +704,12 @@
       if (dots) countDots(d, y + 32);
       return;
     }
-    const step = lv.word ? 62 : 76, side = lv.word ? 86 : 0, x0 = mid() - (n * step + side) / 2;
-    plate(n * step + side + 32);
+    const step = lv.word ? 62 : 76, side = lv.word ? 86 : 0, x0 = mid() - ((lead + n) * step + side) / 2;
+    plate((lead + n) * step + side + 32);
     if (lv.word) text(lv.word[1], x0 + 40, y + 4, 66, '#000');
+    lv.lead.forEach(function (v, i) { text(v, x0 + side + step * (i + 0.5), y + 4, lv.word ? 56 : 46, '#1d3557'); });
     lv.dots.forEach(function (d, i) {
-      const x = x0 + side + step * (i + 0.5), seen = d.lit || d.open === false;
+      const x = x0 + side + step * (lead + i + 0.5), seen = d.lit || d.open === false;
       if (!seen) { ctx.fillStyle = i === dotI ? '#ffe9b0' : '#eceff1'; art.rr(x - step * 0.42, y - 36, step * 0.84, 72, 12); ctx.fill(); }
       text(seen ? d.v : i === dotI ? '?' : '', x, y + 4, lv.word ? 56 : 46, d.lit ? '#e63946' : seen ? '#1d3557' : '#ff9mid()');
     });

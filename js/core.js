@@ -231,15 +231,23 @@
     return w[0].split('').map(function (ch) { return { v: ch, wrong: shuffled(rest, rng).slice(0, lap > 2 && w[0].length < 6 ? 2 : 1), stat: 'letter' }; });
   }
   // Розставити колонки над прірвою й провести дорогу через правильні бульбашки.
+  // Те, що дано від початку, видно на картці; бульбашкою лишаємо тільки останнє дане. Колонок не більш як чотири.
+  function trim(lv, cols) {
+    let k = 0;
+    while (k < cols.length && !cols[k].wrong.length) k++;
+    k = Math.max(k - 1, cols.length - 4, 0);
+    lv.lead = cols.slice(0, k).map(function (c) { return c.v; });
+    return cols.slice(k);
+  }
   function place(lv, cols, rng) {
     const p = lv.platforms[0], q = lv.platforms[1], step = (q.x0 - p.x1) / (cols.length + 1);
     const rows = Math.max.apply(null, cols.map(function (c) { return 1 + c.wrong.length; }));
-    const gap = lv.rowGap = rows > 2 ? Math.min(80, step * 0.8) : 84;
-    lv.dotR = Math.min(46, gap * 0.56);
-    lv.r = Math.min(36, gap * 0.45);
+    const gap = lv.rowGap = rows > 2 ? 80 : 98;
+    lv.dotR = Math.min(50, gap * 0.56);
+    lv.r = Math.min(44, gap * 0.45);
     cols.forEach(function (c, i) {
       const all = shuffled([c.v].concat(c.wrong), rng), x = p.x1 + step * (i + 1);
-      const low = all.length === 1 ? 350 - rng() * 50 : 408 - rng() * 14;
+      const low = all.length === 1 ? 350 - rng() * 50 : 412 - rng() * 14;
       all.forEach(function (v, k) {
         const d = { x: x, y: low - gap * (all.length - 1 - k), v: v, col: i, lit: false, off: 0, q: c.q, say: c.say, part: c.part, minus: c.minus, after: c.after, stat: c.stat === undefined ? 'number' : c.stat, id: c.id || v };
         if (v === c.v) { d.open = all.length > 1; lv.dots.push(d); } else lv.decoys.push(d);
@@ -253,7 +261,7 @@
   // Одинадцять видів: не ділиться ні на 6 світів, ні на 9 машин, тож поєднання щоразу інші. Чисел — два з одинадцяти.
   const KINDS = core.KINDS = ['storm', 'spell', 'letter', 'pairs', 'isles', 'sums', 'letter', 'row', 'read', 'steps', 'cave'];
   const CLOUD = core.CLOUD = 42;
-  core.makeLevel = function (n, letterIndex) {
+  core.makeLevel = function (n, letterIndex, tall) {
     const rng = rngOf(n), lap = Math.floor(n / KINDS.length), grow = Math.min(1, n / 50), kind = KINDS[n % KINDS.length];
     const between = function (a, b) { return a + (b - a) * rng(); };
     const lv = { n: n, lap: lap, kind: kind, land: kind, theme: core.THEMES[n % core.THEMES.length], car: core.CARS[n % core.CARS.length], stars: [], dots: [], decoys: [], clouds: [], letter: null, pick: null, word: null, paths: [] };
@@ -267,7 +275,9 @@
     if (kind === 'spell') lv.word = core.WORDS[lap < 14 ? lap : 4 + (lap * 7) % (core.WORDS.length - 4)];
     if (make || lv.word) {
       lv.ask = kind === 'sums' || kind === 'pairs' || kind === 'read'; // у кожної колонки своє запитання
-      const cols = lv.word ? wordCols(lv.word, lap, rng) : make(lap, rng), half = Math.min(290, (cols.length + 1) * 53);
+      const all = lv.word ? wordCols(lv.word, lap, rng) : make(lap, rng);
+      if (tall) all.forEach(function (c) { c.wrong = c.wrong.slice(0, 1); }); // вертикальний телефон: дві відповіді, зате великі
+      const cols = trim(lv, all), half = (cols.length + 1) * 50;
       banks(500 - half, 500 + half, 390, 390);
       place(lv, cols, rng);
       return lv;
@@ -410,7 +420,7 @@
     const len = level.car.len, base = level.platforms[0];
     const last = level.platforms[level.platforms.length - 1];
     w.goalX = Math.max(last.x0 + 130, 850);
-    w.startX = Math.min(170, base.x1 - 90);
+    w.startX = Math.max(base.x1 - 95, Math.min(170, base.x1 - 90));
     let rest = 0, bestX = 0, far = 0;
 
     function seg(a, b) {
