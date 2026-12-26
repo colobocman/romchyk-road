@@ -37,14 +37,12 @@
     return a;
   }
 
-  // Робота на фініші завжди потребує подумати: приклади, порядок чисел, великі й малі літери, зайве.
+  // Робота на фініші завжди потребує подумати: приклади до десяти, порядок чисел, великі й малі літери, зайве.
   // round — котрий раз ця машина вже виходить на місію: щоразу трохи більше роботи.
   // order — числа за зростанням: працює лише найменше з решти.
-  function numbers(k, round, rng) { // різні числа до 50, перемішані
-    const step = [1, 0, 5, 2][round % 4], list = [];
-    const from = step === 5 ? 5 : 3 + Math.floor(rng() * (50 - (step || 6) * k - 3));
-    for (let i = 0; i < k; i++) list.push(step ? from + i * step : from + i * 6 + Math.floor(rng() * 5));
-    return shuffled(list, rng);
+  function numbers(k, round, rng) { // різні числа до десяти, перемішані: спершу поспіль, далі з пропусками
+    const all = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], from = Math.floor(rng() * (10 - k + 1));
+    return shuffled(round ? shuffled(all, rng).slice(0, k) : all.slice(from, from + k), rng);
   }
   missions.create = function (id, n) {
     const rng = rngOf(n), round = Math.floor(n / 9), def = LIST[id], items = [];
@@ -70,7 +68,7 @@
       m.crop = CROPS[round % CROPS.length];
       const other = CROPS[(round + 2) % CROPS.length], all = 10, good = 4 + n % 3;
       const kinds = shuffled(Array.from({ length: all }, function (_, i) { return i >= good; }), rng); // true — зайве, не збираємо
-      const goal = m.goal = round % 3 === 2 ? 0 : Math.min(15, 7 + round + Math.floor(rng() * 3)); // збираємо все, що дорівнює цьому числу
+      const goal = m.goal = round % 3 === 2 ? 0 : Math.min(10, 6 + round + Math.floor(rng() * 2)); // збираємо все, що дорівнює цьому числу
       m.sign = true;
       const used = {};
       for (let i = 0; i < all; i++) {
@@ -91,7 +89,7 @@
       const k = 3 + (n / 9 * 5 | 0) % 4, all = 7;
       for (let i = 0; i < all; i++) items.push({ x: 490 + i * (450 / (all - 1)), y: FLOOR - 70, shirt: COLORS[i % 4] });
       m.total = k;
-      const a = round % 2 ? k + 2 + Math.floor(rng() * 6) : 1 + Math.floor(rng() * (k - 1)); // замість числа — приклад
+      const a = round % 2 ? Math.min(10, k + 1 + Math.floor(rng() * 4)) : 1 + Math.floor(rng() * (k - 1)); // замість числа — приклад
       m.sum = round % 2 ? a + '−' + (a - k) : a + '+' + (k - a);
     } else if (id === 'truck') {
       m.plan = PLANS[round % PLANS.length];
@@ -103,10 +101,10 @@
     } else if (id === 'van') {
       // На будиночку — відповідь чи велика літера, на посилці — приклад чи маленька.
       const k = 4, mode = round % 3, order = shuffled([0, 1, 2, 3], rng);
-      const homes = mode === 1 ? shuffled('АБВГДЕРІ'.split(''), rng).slice(0, k) : shuffled([5, 6, 7, 8, 9, 10, 11, 12, 13].slice(0, 6 + Math.min(3, round)), rng).slice(0, k);
+      const homes = mode === 1 ? shuffled('АБВГДЕРІ'.split(''), rng).slice(0, k) : shuffled([3, 4, 5, 6, 7, 8], rng).slice(0, k);
       const parcels = homes.map(function (h) {
         if (mode === 1) return h.toLowerCase();
-        const b = 2 + Math.floor(rng() * 3);
+        const b = 1 + Math.floor(rng() * 2);
         return mode ? (h + b) + '−' + b : (h - b) + '+' + b;
       });
       for (let i = 0; i < k; i++) {

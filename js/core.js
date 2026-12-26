@@ -74,14 +74,23 @@
     i -= p.length;
     return i % 2 ? p[(i >> 1) % p.length] : r[i >> 1];
   };
-  // Слова з картинкою; третє — ключ запису, якщо він без знака оклику.
+  // Слова на 3–4 літери, які дитина знає. Третє — запис: true означає «Слово!», рядок — інший ключ, нічого — не начитано.
+  // Перші чотири йдуть саме в цьому порядку; далі — чим далі, тим довші.
   core.WORDS = [
-    ['КІТ', '🐱'], ['ДІМ', '🏠'], ['СИР', '🧀'], ['ЛЕВ', '🦁'], ['КИТ', '🐳'], ['НІС', '👃'], ['ЛИС', '🦊'], ['НІЧ', '🌃'],
-    ['МАМА', '👩'], ['ТАТО', '👨'], ['СОВА', '🦉'], ['СЛОН', '🐘'], ['ВОДА', '💧'], ['ВОВК', '🐺'], ['ГОРИ', '⛰️', 'Гори'], ['ЗИМА', '❄️'], ['ДЖИП', '🚙', 'Джип'],
-    ['ЛІТАК', '✈️'], ['КАВУН', '🍉'], ['ЛИМОН', '🍋'], ['АКУЛА', '🦈'], ['ТАКСІ', '🚕', 'Таксі'], ['КОТИК', '🐱', 'Котик'], ['ПОТЯГ', '🚂', 'Потяг'], ['МІСТО', '🏙️', 'Місто'],
-    ['РАКЕТА', '🚀'], ['КОРОВА', '🐮'], ['ДЕРЕВО', '🌳'], ['ЗАЙЧИК', '🐰', 'Зайчик'], ['ТРАКТОР', '🚜', 'Трактор'], ['АВТОБУС', '🚌', 'Автобус'], ['ДЕЛЬФІН', '🐬', 'Дельфін'], ['ЧЕРЕПАШКА', '🐢', 'Черепашка']
+    ['МАМА', '👩', true], ['ТАТО', '👨', true], ['БАБА', '👵'], ['РОМЧИК', '👦'],
+    ['КІТ', '🐱', true], ['ДІМ', '🏠', true], ['ЛЕВ', '🦁', true], ['ПЕС', '🐶', true], ['СИР', '🧀', true], ['НІС', '👃', true], ['КИТ', '🐳', true], ['ЛИС', '🦊', true], ['ДІД', '👴'], ['ОКО', '👁️'],
+    ['СОВА', '🦉', true], ['ВОДА', '💧', true], ['ЗИМА', '❄️', true], ['СЛОН', '🐘', true], ['ВОВК', '🐺', true], ['МОРЕ', '🌊', 'Море'], ['ДЖИП', '🚙', 'Джип'], ['РИБА', '🐟'], ['КОЗА', '🐐'], ['РУКА', '✋'], ['ЇЖАК', '🦔'], ['ЖУК', '🐞'], ['ЧАЙ', '🍵'], ['ЦИРК', '🎪'], ['ХЛІБ', '🍞'], ['ЛЮДИ', '👫']
   ];
-  core.wordKey = function (w) { return w[2] || w[0][0] + w[0].slice(1).toLowerCase() + '!'; };
+  core.wordKey = function (w) { return w[2] === true ? w[0][0] + w[0].slice(1).toLowerCase() + '!' : w[2] || ''; };
+  // Що до чого: картинка, відповідь, що точно не підходить, запис.
+  core.PAIRS = [
+    ['🐰', '🥕', ['🦴', '🐟', '🔧'], 'Зайчик хоче...'], ['🐮', '🌾', ['🦴', '🐟', '⚽'], 'Корівка хоче...'], ['🐔', '🌽', ['🦴', '👟', '🔑'], 'Курочка хоче...'], ['🐷', '🥔', ['🔧', '👟', '🔑'], 'Поросятко хоче...'],
+    ['🐱', '🐟', ['🥕', '🌾', '🌽']], ['🐶', '🦴', ['🌾', '🥕', '🌽']], ['🐵', '🍌', ['🦴', '🔧', '🐟']], ['🐭', '🧀', ['🦴', '⚽', '🔧']],
+    ['🌧️', '☂️', ['🕶️', '🍦', '⚽']], ['🚪', '🔑', ['🥄', '🍌', '⚽']], ['🔥', '🚒', ['🚜', '🚲', '🚌']], ['🌙', '🛏️', ['⚽', '🍦', '🚲']], ['🍲', '🥄', ['🔑', '🔧', '👟']], ['🐝', '🌼', ['🦴', '🚗', '👟']],
+    ['🐦', '🥚', ['🍌', '⚽', '🔑']], ['🌱', '💧', ['🔥', '🧀', '👟']], ['❄️', '🧤', ['🕶️', '🍌', '🍦']], ['🚗', '⛽', ['🍲', '🥕', '🧀']], ['🌳', '🍎', ['🐟', '🧀', '🔑']]
+  ];
+  const TILES = [['🍎', '🍌', '🍇'], ['🚗', '🚒', '🚜'], ['🐱', '🐶', '🐰'], ['⚽', '🏀', '🎈'], ['🌻', '🌷', '🌳'], ['🚂', '🚁', '🚀']];
+  const ROWS = ['ABABAB', 'AABAAB', 'ABBABB', 'ABCABC', 'AABBAA', 'ABACAB'];
 
   function resample(pts, step) {
     const out = [pts[0]];
@@ -159,48 +168,67 @@
   }
 
   // --- запитання: колонки бульбашок, у кожній одна правильна ---
-  const STEPS = core.STEPS = [2, 10, 5, -1, 1, -2, 3, -10, -5];
-  const TOP = 50; // далі п'ятдесяти не рахуємо
-  function near(v, step, count, rng) { // схожі, але не ті числа
-    const s = Math.abs(step), list = [v + 1, v - 1, v + 2, v - 2].concat(s > 2 ? [v + s - 1, v - s + 1] : [], v > 12 ? [v - 10, v + 10] : []);
-    const seen = {};
-    return shuffled(list, rng).filter(function (x) { if (x < 1 || x > TOP || x === v || seen[x]) return false; return seen[x] = true; }).slice(0, count);
+  // Числа здебільшого до десяти; лише кожен шостий ряд іде п'ятірками до двадцяти п'яти.
+  const STEPS = core.STEPS = [1, 2, -1, -2, 1, 5];
+  function near(v, count, rng) { // сусідні числа, але не те саме
+    const top = v > 10 ? 30 : 10;
+    return shuffled([v + 1, v - 1], rng).concat(shuffled([v + 2, v - 2, v + 3], rng)).filter(function (x) { return x >= 1 && x <= top; }).slice(0, count).map(String);
   }
   function stepCols(lap, rng) {
-    const step = STEPS[lap % STEPS.length], s = Math.abs(step), count = s === 10 || lap < 2 ? 5 : 6, len = s * (count - 1);
-    const grid = s >= 5 ? s : 1, lo = step > 0 ? (s === 1 ? 8 : s === 3 ? 3 : grid === 1 ? 2 : grid) : len + grid;
-    let hi = step > 0 ? TOP - len : TOP;
-    if (s === 2 && lap < 9) hi = Math.min(hi, step > 0 ? 8 : 24);
-    let first = lo + Math.floor(rng() * (Math.floor((hi - lo) / grid) + 1)) * grid;
-    if (s === 2 && lap < 9 && first % 2) first--;
-    const cols = [];
-    for (let i = 0; i < count; i++) {
-      const v = first + step * i, open = i > 1 && (lap > 1 || i !== 3); // два перші числа дано: з них видно правило
-      cols.push({ v: String(v), wrong: open ? near(v, step, lap > 2 ? 2 : 1, rng).map(String) : [] });
+    const step = STEPS[lap % STEPS.length], s = Math.abs(step), len = s * 4;
+    const low = s === 5 ? 5 : 1 + Math.floor(rng() * (10 - len)), first = step > 0 ? low : low + len, cols = [];
+    for (let i = 0; i < 5; i++) { // два перші числа дано: з них видно правило
+      const v = first + step * i;
+      cols.push({ v: String(v), wrong: i > 1 ? near(v, lap > 3 ? 2 : 1, rng) : [] });
     }
     return cols;
   }
+  // Приклади в межах десяти: спершу два числа, згодом три.
   function sumCols(lap, rng) {
     const between = function (a, b) { return a + Math.floor(rng() * (b - a + 1)); };
-    const cols = [], seen = {};
-    let guard = 0;
-    while (cols.length < (lap > 1 ? 4 : 3) && guard++ < 200) {
-      const i = cols.length, kind = lap < 1 ? 'plus' : ['plus', 'minus', lap > 1 ? 'gap' : 'plus', lap > 3 ? 'three' : 'minus'][(i + lap) % 4];
-      let a = between(2, 9), b = between(2, 9), c = between(1, 5), q, ans, say = null;
-      const top = lap > 2 ? 18 : lap ? 12 : 10;
-      if (kind === 'plus') { if (a + b > top) continue; q = a + ' + ' + b; ans = a + b; say = ['Скільки буде', a + ' плюс', b + '?']; }
-      if (kind === 'minus') { a = between(5, top); if (b >= a) continue; q = a + ' − ' + b; ans = a - b; say = a > 10 ? ['Скільки буде'] : ['Скільки буде', a + ' мінус', b + '?']; }
-      if (kind === 'gap') { if (a + b > top) continue; q = a + ' + ? = ' + (a + b); ans = b; }
-      if (kind === 'three') { if (a + b + c > 20) continue; q = a + ' + ' + b + ' + ' + c; ans = a + b + c; say = ['Скільки буде']; }
-      if (seen[ans]) continue;
-      seen[ans] = 1;
-      cols.push({ v: String(ans), wrong: near(ans, 1, lap > 1 ? 2 : 1, rng).map(String), q: q, say: say });
+    const plan = [['plus', 'plus', 'plus'], ['plus', 'minus', 'plus'], ['minus', 'plus', 'minus'], ['plus', 'three', 'minus']][lap] || ['three', 'minus', 'three', 'gap'], cols = [], seen = {};
+    while (cols.length < plan.length) {
+      const kind = plan[cols.length], top = lap ? 10 : 6;
+      let part, sign = ' + ', v, q;
+      if (kind === 'minus') { part = [between(3, 10), between(1, 5)]; v = part[0] - part[1]; sign = ' − '; if (v < 1) continue; }
+      else {
+        part = kind === 'three' ? [between(1, 5), between(1, 4), between(1, 3)] : [between(1, 6), between(1, 5)];
+        v = part.reduce(function (a, b) { return a + b; });
+        if (v > top || v < 3) continue;
+      }
+      q = part.join(sign);
+      let say = ['Скільки буде'].concat(part.map(function (x, i) { return i === part.length - 1 ? x + '?' : x + (sign === ' + ' ? ' плюс' : ' мінус'); }));
+      if (kind === 'gap') { q = part[0] + ' + ? = ' + v; v = part[1]; say = null; }
+      if (seen[v]) continue;
+      seen[v] = 1;
+      cols.push({ v: String(v), wrong: near(v, lap > 2 ? 2 : 1, rng), q: q, say: say, part: kind === 'gap' ? null : part, minus: sign !== ' + ', stat: 'math' });
     }
     return cols;
+  }
+  function pairCols(lap, rng) {
+    return shuffled(core.PAIRS.slice(0, lap ? core.PAIRS.length : 8), rng).slice(0, lap > 1 ? 4 : 3).map(function (p) {
+      return { v: p[1], wrong: shuffled(p[2], rng).slice(0, lap > 1 ? 2 : 1), q: p[0] + ' ❤️ ?', say: p[3] ? [p[3]] : null, stat: '' };
+    });
+  }
+  // Слово написано, бульбашки з картинками: прочитай і знайди.
+  function readCols(lap, rng) {
+    const list = core.WORDS.filter(function (w, i) { return w[0].length < 5 && w[0] !== 'БАБА' && i < (lap ? 99 : 14); }), all = shuffled(list, rng);
+    return all.slice(0, lap > 1 ? 4 : 3).map(function (w, i) {
+      const rest = shuffled(all.slice(i + 1).concat(all.slice(0, i)), rng);
+      return { v: w[1], wrong: rest.slice(0, lap > 1 ? 2 : 1).map(function (x) { return x[1]; }), q: w[0], after: core.wordKey(w), stat: 'letter', id: w[0][0] };
+    });
+  }
+  // Візерунок із картинок: що далі?
+  function rowCols(lap, rng) {
+    const p = ROWS[lap % ROWS.length], tiles = shuffled(TILES[Math.floor(rng() * TILES.length)], rng), given = p.slice(0, 3) === 'ABA' && p[3] === 'B' ? 3 : 4;
+    return p.split('').map(function (c, i) {
+      const v = tiles['ABC'.indexOf(c)];
+      return { v: v, wrong: i < given ? [] : shuffled(tiles.filter(function (x) { return x !== v; }), rng).slice(0, lap > 2 ? 2 : 1), stat: '' };
+    });
   }
   function wordCols(w, lap, rng) {
     const rest = core.POPULAR.concat(['Я', 'З', 'Б', 'Г', 'Ч']).filter(function (c) { return w[0].indexOf(c) < 0; });
-    return w[0].split('').map(function (ch) { return { v: ch, wrong: shuffled(rest, rng).slice(0, lap > 2 && w[0].length < 6 ? 2 : 1) }; });
+    return w[0].split('').map(function (ch) { return { v: ch, wrong: shuffled(rest, rng).slice(0, lap > 2 && w[0].length < 6 ? 2 : 1), stat: 'letter' }; });
   }
   // Розставити колонки над прірвою й провести дорогу через правильні бульбашки.
   function place(lv, cols, rng) {
@@ -213,7 +241,7 @@
       const all = shuffled([c.v].concat(c.wrong), rng), x = p.x1 + step * (i + 1);
       const low = all.length === 1 ? 350 - rng() * 50 : 408 - rng() * 14;
       all.forEach(function (v, k) {
-        const d = { x: x, y: low - gap * (all.length - 1 - k), v: v, col: i, lit: false, off: 0, q: c.q, say: c.say };
+        const d = { x: x, y: low - gap * (all.length - 1 - k), v: v, col: i, lit: false, off: 0, q: c.q, say: c.say, part: c.part, minus: c.minus, after: c.after, stat: c.stat === undefined ? 'number' : c.stat, id: c.id || v };
         if (v === c.v) { d.open = all.length > 1; lv.dots.push(d); } else lv.decoys.push(d);
       });
     });
@@ -222,8 +250,8 @@
     lv.paths = [way(p, q, lv.dots.map(function (d) { return [d.x, d.y]; }))];
   }
 
-  // Сім видів: не ділиться ні на 6 світів, ні на 9 машин, тож поєднання щоразу інші.
-  const KINDS = core.KINDS = ['storm', 'steps', 'letter', 'spell', 'isles', 'sums', 'letter'];
+  // Одинадцять видів: не ділиться ні на 6 світів, ні на 9 машин, тож поєднання щоразу інші. Чисел — два з одинадцяти.
+  const KINDS = core.KINDS = ['storm', 'spell', 'letter', 'pairs', 'isles', 'sums', 'letter', 'row', 'read', 'steps', 'cave'];
   const CLOUD = core.CLOUD = 42;
   core.makeLevel = function (n, letterIndex) {
     const rng = rngOf(n), lap = Math.floor(n / KINDS.length), grow = Math.min(1, n / 50), kind = KINDS[n % KINDS.length];
@@ -235,14 +263,12 @@
       lv.clouds.push({ x: x, y: y, r: CLOUD, over: over });
       return [x, over ? y - 82 : y + 88];
     };
-    if (kind === 'steps' || kind === 'spell' || kind === 'sums') {
-      if (kind === 'spell') {
-        const fit = core.WORDS.filter(function (w) { const l = w[0].length; return l < 7 && l >= (lap < 2 ? 3 : 4) && l <= (lap < 2 ? 4 : 6); });
-        lv.word = fit[(lap * 7 + 3) % fit.length];
-      }
-      const cols = kind === 'steps' ? stepCols(lap, rng) : kind === 'sums' ? sumCols(lap, rng) : wordCols(lv.word, lap, rng);
+    const make = { steps: stepCols, sums: sumCols, pairs: pairCols, read: readCols, row: rowCols }[kind];
+    if (kind === 'spell') lv.word = core.WORDS[lap < 14 ? lap : 4 + (lap * 7) % (core.WORDS.length - 4)];
+    if (make || lv.word) {
+      lv.ask = kind === 'sums' || kind === 'pairs' || kind === 'read'; // у кожної колонки своє запитання
       banks(210, 790, 390, 390);
-      place(lv, cols, rng);
+      place(lv, lv.word ? wordCols(lv.word, lap, rng) : make(lap, rng), rng);
       return lv;
     }
     if (kind === 'storm') {
@@ -252,9 +278,18 @@
       const through = [];
       for (let i = 0; i < count; i++) through.push(cloud(a + g * (i + 1) / (count + 1), lap === 0 || (i % 2 === 0) === up));
       lv.paths = [way(lv.platforms[0], lv.platforms[1], through)];
+    } else if (kind === 'cave') { // олівці стирчать знизу й згори: провести лінію між ними
+      const count = Math.min(4, 2 + lap), a = 500 - 70 * (count + 1) + 25, b = 500 + 70 * (count + 1) - 25, through = [];
+      banks(a, b, 390, 390);
+      for (let i = 0; i < count; i++) {
+        const x = a + (b - a) * (i + 1) / (count + 1), low = i % 2 === 0, y = low ? 330 - Math.round(rng() * 12) : 262 + Math.round(rng() * 10);
+        lv.clouds.push({ x: x, y: y, r: 26, over: low, pole: true });
+        through.push([x, low ? y - 48 : y + 92]);
+      }
+      lv.paths = [way(lv.platforms[0], lv.platforms[1], through)];
     } else if (kind === 'letter') {
       lv.letter = core.letterAt(letterIndex || 0);
-      if (n % 7 === 2) { // стрімкий підйом
+      if (n % KINDS.length === 2) { // стрімкий підйом
         lv.land = 'hill';
         banks(300 - 40 * grow, 700 + 30 * grow, 430, 430 - Math.round(130 + 60 * grow + between(0, 20)));
         lv.paths = [way(lv.platforms[0], lv.platforms[1], [])];
@@ -290,7 +325,7 @@
       const k = lv.paths.length > 1 ? (i % each + 1) / (each + 1) : (i + 1) / (total + 1);
       const x = path[0][0] + (path[path.length - 1][0] - path[0][0]) * k;
       let y = at(path, x) - 40;
-      lv.clouds.forEach(function (c) { if (!c.over && Math.abs(c.x - x) < 70) y = at(path, x) - 16; }); // під хмарою тісно
+      lv.clouds.forEach(function (c) { if (!c.over && !c.pole && Math.abs(c.x - x) < 70) y = at(path, x) - 16; }); // під хмарою тісно
       lv.stars.push({ x: x, y: y, got: false, ch: '' });
     }
     // Одна зірка несе літеру, яку скоро обводитимемо: знайомство без завдання.
@@ -301,7 +336,11 @@
   // Чи зачепила лінія грозову хмару: повертає хмару або null. less — наскільки пробачаємо.
   core.zapped = function (lv, pts, less) {
     for (let i = 0; i < lv.clouds.length; i++) {
-      const c = lv.clouds[i];
+      const c = lv.clouds[i], w = c.r - (less || 0) / 2;
+      if (c.pole) { // олівець: від вістря вниз або від вістря вгору
+        if (pts.some(function (p) { return Math.abs(p[0] - c.x) < w && (c.over ? p[1] > c.y + (less || 0) : p[1] < c.y - (less || 0)); })) return c;
+        continue;
+      }
       if (pts.some(function (p) { return Math.hypot(p[0] - c.x, (p[1] - c.y) * 1.15) < c.r - (less || 0); })) return c;
     }
     return null;

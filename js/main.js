@@ -90,23 +90,25 @@
     if (trace && !trace.done) {
       if (lv.pick) {
         setState('pick');
-        audio.speak(core.wordKey(lv.pick.word), true);
+        sayWord(lv.pick.word);
         audio.speak(lv.pick.at ? 'Склади слово!' : 'Яка перша літера?', true);
       } else { setState('trace'); audio.speak('Це буква ' + lv.letter + '!', true); }
     } else {
       setState('draw');
-      if (lv.kind === 'spell') { audio.speak(core.wordKey(lv.word), true); audio.speak('Склади слово!', true); }
+      if (lv.kind === 'spell') { sayWord(lv.word); audio.speak('Склади слово!', true); }
       else if (lv.kind === 'steps') audio.speak('Яка цифра йде далі?', true);
-      else if (lv.kind === 'sums') askSum();
-      else if (lv.n % 7 === 0) audio.speak('Намалюй дорогу!', true);
+      else if (lv.kind === 'row') audio.speak('Далі йде...', true);
+      else if (lv.ask) askSum();
+      else if (!lv.letter) audio.speak('Намалюй дорогу!', true);
     }
   }
+  function sayWord(w) { const k = core.wordKey(w); if (k) audio.speak(k, true); }
   function askSum() {
     const d = lv.dots[dotI];
     if (d && d.say) d.say.forEach(function (x) { audio.speak(x, true); });
   }
   // Вголос є лише числа до десяти; більші дитина читає сама.
-  function sayValue(v) { if (/^\d+$/.test(v)) { if (Number(v) <= 10) audio.speak(v + '!'); } else audio.speak(v); }
+  function sayValue(v) { if (/^\d+$/.test(v)) { if (Number(v) <= 10) audio.speak(v + '!'); } else if (/^[А-ЯІЇЄҐ]$/.test(v)) audio.speak(v); }
 
   function buttons() {
     const on = state === 'draw' && world.strokes.length > 0;
@@ -241,7 +243,7 @@
         if (root.stats) root.stats.answer('letter', lv.letter, true);
         audio.sfx('gift');
         audio.speak('Це буква ' + lv.letter + '!');
-        if (lv.pick) audio.speak(core.wordKey(lv.pick.word), true);
+        if (lv.pick) sayWord(lv.pick.word);
         audio.speak(PRAISE[progress.level % 4], true);
         spark(500, 230, 50, PARTY);
         raw = null;
@@ -256,7 +258,7 @@
         if (d.star) d.star.miss = true;
         audio.sfx('pop');
         spark(hit.bad.x, hit.bad.y, 14, ['#ffffff', '#b0bec5', '#78909c']);
-        if (root.stats) root.stats.answer(lv.word ? 'letter' : 'number', d.v, false);
+        if (root.stats && d.stat) root.stats.answer(d.stat, d.part ? d.q + ' = ' + d.v : d.id, false);
         raw = null;
         return;
       }
@@ -265,19 +267,19 @@
         d.lit = true;
         dotI++;
         if (d.star && !d.star.miss) d.star.got = true;
-        if (d.open && root.stats && !(d.star && d.star.miss)) root.stats.answer(lv.word ? 'letter' : 'number', d.v, true);
+        if (d.open && d.stat && root.stats && !(d.star && d.star.miss)) root.stats.answer(d.stat, d.part ? d.q + ' = ' + d.v : d.id, true);
         spark(d.x, d.y, 14, GOLD);
         audio.star(Math.min(6, dotI));
-        sayValue(d.v);
+        if (d.after) audio.speak(d.after); else sayValue(d.v);
         if (dotI === lv.dots.length) {
           world.addStroke(lv.paths[0]);
           audio.sfx('ding');
-          if (lv.word) audio.speak(core.wordKey(lv.word), true);
+          if (lv.word) sayWord(lv.word);
           audio.speak(PRAISE[lv.n % 4], true);
           spark(500, 120, 40, PARTY);
           raw = null;
           buttons();
-        } else if (lv.kind === 'sums') askSum();
+        } else if (lv.ask) askSum();
       }
     }
     if ((state === 'draw' || state === 'drive') && raw) {
@@ -596,8 +598,25 @@
     ctx.restore();
   }
 
+  // Олівець: стирчить із води або звисає згори, вістрям до дороги.
+  function poleDraw(c, i) {
+    const on = flash && flash.c === c, w = c.r, dir = c.over ? 1 : -1, end = c.over ? core.WATER + 40 : -view.oy - 20;
+    const color = on ? '#fff176' : ['#ff7043', '#ab47bc', '#26a69a', '#ec407a'][i % 4];
+    ctx.save(); if (on) ctx.translate(Math.sin(t * 60) * 4, 0);
+    ctx.fillStyle = color; ctx.fillRect(c.x - w, Math.min(c.y + dir * 44, end), w * 2, Math.abs(end - c.y - dir * 44));
+    ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(c.x - w * 0.35, Math.min(c.y + dir * 44, end), w * 0.7, Math.abs(end - c.y - dir * 44));
+    ctx.beginPath(); ctx.moveTo(c.x - w, c.y + dir * 45); ctx.lineTo(c.x, c.y); ctx.lineTo(c.x + w, c.y + dir * 45); ctx.closePath(); ctx.fillStyle = '#ffe0b2'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(c.x - w * 0.38, c.y + dir * 17); ctx.lineTo(c.x, c.y); ctx.lineTo(c.x + w * 0.38, c.y + dir * 17); ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+    const y = c.y + dir * 82; // усміхнене личко
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x - 10, y, 7, 0, 7); ctx.arc(c.x + 10, y, 7, 0, 7); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(c.x - 9, y + 1, 3.5, 0, 7); ctx.arc(c.x + 11, y + 1, 3.5, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(c.x, y + 9, 8, 0.3, 2.84); pen('#111', 3);
+    ctx.restore();
+  }
+
   function cloudsDraw() {
     lv.clouds.forEach(function (c, i) {
+      if (c.pole) { poleDraw(c, i); return; }
       const x = c.x + Math.sin(t * 1.3 + i * 2) * 3, y = c.y, on = flash && flash.c === c, r = c.r / 42;
       ctx.beginPath();
       ctx.arc(x - 26 * r, y + 6 * r, 20 * r, 0, 7); ctx.arc(x - 6 * r, y - 10 * r, 27 * r, 0, 7); ctx.arc(x + 22 * r, y + 2 * r, 23 * r, 0, 7);
@@ -625,20 +644,38 @@
       ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 7);
       ctx.fillStyle = d.lit ? '#ffd000' : one ? '#43a047' : now ? '#1e88e5' : '#78909c'; ctx.fill(); pen('#fff', 5);
       // Приклади розв'язуємо по черзі: відповіді дальших колонок поки не відволікають.
-      if (lv.kind === 'sums' && d.col > dotI) { text('?', d.x, d.y + 2, r * 1.2, 'rgba(255,255,255,.6)'); return; }
-      text(d.v, d.x, d.y + 2, r * (d.v.length > 1 ? 1.12 : 1.35), d.lit ? '#7a4f01' : '#fff');
+      if (lv.ask && d.col > dotI) { text('?', d.x, d.y + 2, r * 1.2, 'rgba(255,255,255,.6)'); return; }
+      const pic = !/^[\dА-ЯІЇЄҐ]+$/.test(d.v);
+      if (pic) { ctx.beginPath(); ctx.arc(d.x, d.y, r * 0.84, 0, 7); ctx.fillStyle = d.lit ? '#fff3b0' : '#fff'; ctx.fill(); } // картинці — біле тло
+      text(d.v, d.x, d.y + 2, r * (pic || d.v.length > 1 ? 1.12 : 1.35), d.lit ? '#7a4f01' : '#fff');
     });
+  }
+
+  function countDots(d, y) {
+    const total = d.minus ? d.part[0] : d.part.reduce(function (a, b) { return a + b; }), left = Number(d.v), wide = total * 24 + (d.minus ? 0 : (d.part.length - 1) * 18);
+    let x = 500 - wide / 2 + 12, g = 0, k = 0;
+    for (let i = 0; i < total; i++) {
+      const gone = d.minus && i >= left;
+      ctx.beginPath(); ctx.arc(x, y, 9, 0, 7);
+      ctx.fillStyle = gone ? '#cfd8dc' : ['#e53935', '#1e88e5', '#43a047'][g]; ctx.fill();
+      if (gone) { poly([[x - 9, y + 9], [x + 9, y - 9]]); pen('#37474f', 3.5); }
+      x += 24;
+      if (!d.minus && ++k === d.part[g]) { k = 0; g++; x += 18; }
+    }
   }
 
   // Картка вгорі: слово з картинкою, ряд чисел або приклад.
   function askDraw() {
     const all = dotI === lv.dots.length, y = 112 + (all ? Math.sin(t * 5) * 5 : 0), n = lv.dots.length;
     const plate = function (w) { ctx.fillStyle = '#fffdf2'; art.rr(500 - w / 2, y - 52, w, 104, 28); ctx.fill(); pen(all ? '#43a047' : '#ffb703', 6); };
-    if (lv.kind === 'sums') {
-      const d = lv.dots[Math.min(dotI, n - 1)], open = d.q.indexOf('?') >= 0;
-      const str = all ? (open ? d.q.replace('?', d.v) : d.q + ' = ' + d.v) : open ? d.q : d.q + ' = ?';
-      plate(str.length * 27 + 90);
-      text(str, 500, y + 4, 56, all ? '#2e7d32' : '#1d3557');
+    if (lv.ask) {
+      const d = lv.dots[Math.min(dotI, n - 1)], sum = lv.kind === 'sums', open = d.q.indexOf('?') >= 0;
+      const str = !sum && all ? d.q.replace('?', d.v) : all ? (open ? d.q.replace('?', d.v) : d.q + ' = ' + d.v) : open || !sum ? d.q : d.q + ' = ?';
+      // Крапки під прикладом можна порахувати: на перших рівнях одразу, далі — після помилки чи роздумів.
+      const dots = d.part && !all && (lv.lap < 2 || idle > 7 || d.star.miss);
+      plate(sum ? str.length * 27 + 90 : lv.kind === 'read' ? str.length * 52 + 80 : 280);
+      text(str, 500, y + (dots ? -12 : 4), dots ? 50 : lv.kind === 'read' ? 66 : 56, all ? '#2e7d32' : '#1d3557');
+      if (dots) countDots(d, y + 32);
       return;
     }
     const step = lv.word ? 62 : 76, side = lv.word ? 86 : 0, x0 = 500 - (n * step + side) / 2;
