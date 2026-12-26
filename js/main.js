@@ -37,11 +37,27 @@
 
   function resize() {
     const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    const s = Math.min(w / core.W, h / core.H);
-    view = { s: s, w: w / s, h: h / s, ox: (w / s - core.W) / 2, oy: (h / s - core.H) * 0.62, k: s * dpr };
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    const s = Math.min(w / cam.span, h / core.H), vw = w / s;
+    const cx = vw >= core.W ? core.W / 2 : Math.max(vw / 2, Math.min(core.W - vw / 2, cam.x));
+    view = { s: s, w: vw, h: h / s, ox: vw / 2 - cx, oy: (h / s - core.H) * 0.62, k: s * dpr };
   }
+  // На вузькому екрані камера підходить ближче: малюємо — видно прірву, їдемо — тримається машинки, місія — уся сцена.
+  const cam = { x: core.W / 2, span: core.W };
+  function aim(dt) {
+    let x = core.W / 2, span = core.W;
+    if (lv && ['pick', 'trace', 'draw', 'drive', 'splash'].indexOf(state) >= 0) {
+      const a = lv.platforms[0].x1, b = lv.platforms[lv.platforms.length - 1].x0;
+      span = Math.min(core.W, 2 * Math.max(x - a + 195, b - x + 130));
+      if (state === 'drive' && finger === null) x = world.x();
+    }
+    const k = 1 - Math.exp(-dt * 4);
+    if (Math.abs(span - cam.span) + Math.abs(x - cam.x) < 0.5) return;
+    cam.x += (x - cam.x) * k; cam.span += (span - cam.span) * k;
+    if (core.W * window.innerHeight > core.H * window.innerWidth) resize();
+  }
+  const mid = function () { return view.w / 2 - view.ox; }; // середина екрана по горизонталі
   // Картка з літерою більша за решту сцени: на вертикальному телефоні вона на всю ширину.
   function card() { return Math.max(1, Math.min(view.w * 0.92 / 384, view.h * 0.9 / 438)); }
   const CX = 500, CY = 235;
@@ -97,15 +113,19 @@
       setState('draw');
       if (lv.kind === 'spell') { sayWord(lv.word); audio.speak('Склади слово!', true); }
       else if (lv.kind === 'steps') audio.speak('Яка цифра йде далі?', true);
-      else if (lv.kind === 'row') audio.speak('Далі йде...', true);
+      else if (lv.kind === 'row') sayAny('Що буде далі?', 'Далі йде...');
+      else if (lv.kind === 'read') sayAny('Прочитай слово!');
       else if (lv.ask) askSum();
+      else if (lv.kind === 'cave') sayAny('Проведи дорогу між олівцями!', 'Намалюй дорогу!');
       else if (!lv.letter) audio.speak('Намалюй дорогу!', true);
     }
   }
-  function sayWord(w) { const k = core.wordKey(w); if (k) audio.speak(k, true); }
+  // Перша фраза з переліку, яку вже начитано. Нема жодної — мовчимо.
+  function sayAny() { const k = Array.prototype.find.call(arguments, function (x) { return x && root.voiceData && root.voiceData[x]; }); if (k) audio.speak(k, true); }
+  function sayWord(w) { sayAny(core.wordKey(w)); }
   function askSum() {
     const d = lv.dots[dotI];
-    if (d && d.say) d.say.forEach(function (x) { audio.speak(x, true); });
+    if (d && d.say) d.say.forEach(function (x) { sayAny(x); });
   }
   // Вголос є лише числа до десяти; більші дитина читає сама.
   function sayValue(v) { if (/^\d+$/.test(v)) { if (Number(v) <= 10) audio.speak(v + '!'); } else if (/^[А-ЯІЇЄҐ]$/.test(v)) audio.speak(v); }
@@ -270,7 +290,7 @@
         if (d.open && d.stat && root.stats && !(d.star && d.star.miss)) root.stats.answer(d.stat, d.part ? d.q + ' = ' + d.v : d.id, true);
         spark(d.x, d.y, 14, GOLD);
         audio.star(Math.min(6, dotI));
-        if (d.after) audio.speak(d.after); else sayValue(d.v);
+        if (d.after) sayAny(d.after); else sayValue(d.v);
         if (dotI === lv.dots.length) {
           world.addStroke(lv.paths[0]);
           audio.sfx('ding');
@@ -343,6 +363,7 @@
     t += dt; stateT += dt;
     if (finger === null) idle += dt;
     bits.forEach(function (b) { b.life -= dt; b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; });
+    aim(dt);
     if (flash && (flash.t -= dt) <= 0) flash = null;
     if (lv) lv.decoys.forEach(function (d) { if (d.off) d.off += dt * 4; });
     bits = bits.filter(function (b) { return b.life > 0; });
@@ -440,10 +461,11 @@
       ctx.globalAlpha = 1;
     }
     ctx.fillStyle = night ? '#f5edc8' : '#ffd93b'; // сонце або місяць, усміхнені
-    ctx.beginPath(); ctx.arc(870, 95 - view.oy * 0.4, 42, 0, 7); ctx.fill();
+    const sx = Math.min(870, L + wide - 90);
+    ctx.beginPath(); ctx.arc(sx, 95 - view.oy * 0.4, 42, 0, 7); ctx.fill();
     ctx.fillStyle = '#7a5a10';
-    ctx.beginPath(); ctx.arc(856, 88 - view.oy * 0.4, 4, 0, 7); ctx.arc(884, 88 - view.oy * 0.4, 4, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.arc(870, 97 - view.oy * 0.4, 14, 0.3, 2.84); pen('#7a5a10', 3);
+    ctx.beginPath(); ctx.arc(sx - 14, 88 - view.oy * 0.4, 4, 0, 7); ctx.arc(sx + 14, 88 - view.oy * 0.4, 4, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx, 97 - view.oy * 0.4, 14, 0.3, 2.84); pen('#7a5a10', 3);
     ctx.fillStyle = 'rgba(255,255,255,' + (night ? 0.18 : 0.85) + ')';
     for (let i = 0; i < 4; i++) {
       const x = L + ((i * 330 + t * (7 + i * 2)) % (wide + 240)) - 120, y = 60 + (i * 67) % 130 - view.oy * (0.15 + i * 0.2);
@@ -477,7 +499,7 @@
       art.rr(f.x0, f.y + 2, w, 900, 16); ctx.fill();
       ctx.fillStyle = 'rgba(0,0,0,.1)';
       for (let x = f.x0 + 24; x < f.x1 - 30; x += 74) {
-        if (x < -view.ox - 60 || x > core.W + view.ox + 20) continue;
+        if (x < -view.ox - 60 || x > view.w - view.ox + 20) continue;
         art.rr(x, f.y + 48 + (x * 7 % 41 + 41) % 41, 34, 16, 8); ctx.fill();
       }
       ctx.fillStyle = theme.top;
@@ -653,7 +675,7 @@
 
   function countDots(d, y) {
     const total = d.minus ? d.part[0] : d.part.reduce(function (a, b) { return a + b; }), left = Number(d.v), wide = total * 24 + (d.minus ? 0 : (d.part.length - 1) * 18);
-    let x = 500 - wide / 2 + 12, g = 0, k = 0;
+    let x = mid() - wide / 2 + 12, g = 0, k = 0;
     for (let i = 0; i < total; i++) {
       const gone = d.minus && i >= left;
       ctx.beginPath(); ctx.arc(x, y, 9, 0, 7);
@@ -667,24 +689,24 @@
   // Картка вгорі: слово з картинкою, ряд чисел або приклад.
   function askDraw() {
     const all = dotI === lv.dots.length, y = 112 + (all ? Math.sin(t * 5) * 5 : 0), n = lv.dots.length;
-    const plate = function (w) { ctx.fillStyle = '#fffdf2'; art.rr(500 - w / 2, y - 52, w, 104, 28); ctx.fill(); pen(all ? '#43a047' : '#ffb703', 6); };
+    const plate = function (w) { ctx.fillStyle = '#fffdf2'; art.rr(mid() - w / 2, y - 52, w, 104, 28); ctx.fill(); pen(all ? '#43a047' : '#ffb703', 6); };
     if (lv.ask) {
       const d = lv.dots[Math.min(dotI, n - 1)], sum = lv.kind === 'sums', open = d.q.indexOf('?') >= 0;
       const str = !sum && all ? d.q.replace('?', d.v) : all ? (open ? d.q.replace('?', d.v) : d.q + ' = ' + d.v) : open || !sum ? d.q : d.q + ' = ?';
       // Крапки під прикладом можна порахувати: на перших рівнях одразу, далі — після помилки чи роздумів.
       const dots = d.part && !all && (lv.lap < 2 || idle > 7 || d.star.miss);
       plate(sum ? str.length * 27 + 90 : lv.kind === 'read' ? str.length * 52 + 80 : 280);
-      text(str, 500, y + (dots ? -12 : 4), dots ? 50 : lv.kind === 'read' ? 66 : 56, all ? '#2e7d32' : '#1d3557');
+      text(str, mid(), y + (dots ? -12 : 4), dots ? 50 : lv.kind === 'read' ? 66 : 56, all ? '#2e7d32' : '#1d3557');
       if (dots) countDots(d, y + 32);
       return;
     }
-    const step = lv.word ? 62 : 76, side = lv.word ? 86 : 0, x0 = 500 - (n * step + side) / 2;
+    const step = lv.word ? 62 : 76, side = lv.word ? 86 : 0, x0 = mid() - (n * step + side) / 2;
     plate(n * step + side + 32);
     if (lv.word) text(lv.word[1], x0 + 40, y + 4, 66, '#000');
     lv.dots.forEach(function (d, i) {
       const x = x0 + side + step * (i + 0.5), seen = d.lit || d.open === false;
       if (!seen) { ctx.fillStyle = i === dotI ? '#ffe9b0' : '#eceff1'; art.rr(x - step * 0.42, y - 36, step * 0.84, 72, 12); ctx.fill(); }
-      text(seen ? d.v : i === dotI ? '?' : '', x, y + 4, lv.word ? 56 : 46, d.lit ? '#e63946' : seen ? '#1d3557' : '#ff9500');
+      text(seen ? d.v : i === dotI ? '?' : '', x, y + 4, lv.word ? 56 : 46, d.lit ? '#e63946' : seen ? '#1d3557' : '#ff9mid()');
     });
   }
 
@@ -773,15 +795,15 @@
     if (state === 'win') {
       const got = lv.stars.filter(function (s) { return s.got; }).length;
       for (let i = 0; i < got; i++) {
-        const lit = i < countI, x = 500 + (i - (got - 1) / 2) * 92;
+        const lit = i < countI, x = mid() + (i - (got - 1) / 2) * 92;
         art.star(x, 130, lit ? 40 : 28); ctx.fillStyle = lit ? '#ffd000' : 'rgba(255,255,255,.6)'; ctx.fill(); pen(lit ? '#e08a00' : '#fff', 5);
         if (lit) text(String(i + 1), x, 133, 32, '#7a4f01');
       }
-      if (!got) text('🏆', 500, 130, 84, '#000');
+      if (!got) text('🏆', mid(), 130, 84, '#000');
     } else if (state === 'enter') {
-      text('Рівень ' + (lv.n + 1), 500, 150, 62, '#fff', '#1d6fb8');
-      text(lv.car.label, 500, 212, 34, '#fff', '#1d6fb8');
-      text(mission.icon, 500, 278, 60, '#000');
+      text('Рівень ' + (lv.n + 1), mid(), 150, 62, '#fff', '#1d6fb8');
+      text(lv.car.label, mid(), 212, 34, '#fff', '#1d6fb8');
+      text(mission.icon, mid(), 278, 60, '#000');
     }
   }
 
