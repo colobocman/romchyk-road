@@ -222,6 +222,11 @@
       });
     } else if (name === 'pop') {
       tone({ from: 400, to: 900, dur: 0.08, vol: 0.15 });
+    } else if (name === 'bubble') {   // рибка булькнула
+      [420, 560, 760].forEach(function (f, i) { tone({ from: f, to: f * 1.7, dur: 0.1, vol: 0.13, at: i * 0.09 }); });
+    } else if (name === 'squeak') {   // кріт писнув
+      tone({ from: 700, to: 1250, dur: 0.12, type: 'triangle', vol: 0.15 });
+      tone({ from: 1150, to: 820, dur: 0.16, type: 'triangle', vol: 0.13, at: 0.13 });
     } else if (name === 'cone') {
       tone({ from: 520, to: 300, dur: 0.1, type: 'triangle', vol: 0.14 });
     } else if (name === 'click') {

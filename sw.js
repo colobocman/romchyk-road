@@ -2,7 +2,7 @@ const CACHE = 'rb-v34';
 const FILES = [
   './', './index.html', './manifest.json', './icon.svg',
   './assets/icon-192.png', './assets/icon-512.png', './assets/icon-180.png',
-  './js/voice-data.js', './js/stats.js', './js/core.js', './js/music.js', './js/audio.js', './js/art.js', './js/missions.js', './js/jobs.js', './js/main.js'
+  './js/voice-data.js', './js/stats.js', './js/core.js', './js/music.js', './js/audio.js', './js/art.js', './js/missions.js', './js/jobs.js', './js/below.js', './js/main.js'
 ];
 
 self.addEventListener('install', function (e) {

@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
-  const core = root.core, audio = root.audio, art = root.art, missions = root.missions;
-  if (!core || !audio || !art || !missions || !root.music) { if (root.fileLost) root.fileLost(); return; }
+  const core = root.core, audio = root.audio, art = root.art, missions = root.missions, below = root.below;
+  if (!core || !audio || !art || !missions || !below || !root.music) { if (root.fileLost) root.fileLost(); return; }
 
   const KEY = 'rb2_progress', SOUND = 'rb_sound', PENCIL = 'rb2_pencil';
   // Чим малюємо дорогу. Перший олівець — «як у цьому світі».
@@ -93,6 +93,7 @@
       if (s.ch) audio.speak('Це буква ' + s.ch + '!', true);
     };
     trace = lv.letter ? core.createTrace(lv.letter) : null;
+    below.open(lv, ctx);
     mission = missions.forLevel(lv.car.id, lv.n, progress.ease);
     raw = null; finger = null; fails = 0; dotI = 0; bits = []; gate = 0; zaps = 0; flash = null; picked = {};
     $('next').hidden = true;
@@ -371,7 +372,11 @@
   function tap(p) {
     if (Math.hypot(p[0] - world.x(), p[1] - world.y() + 25) < 90) {
       if (state === 'draw' && world.strokes.length) go(); else audio.sfx('honk');
-    } else if (state !== 'win' && state !== 'party') spark(p[0], p[1], 6, GOLD);
+      return;
+    }
+    const friend = state === 'win' || state === 'party' ? null : below.tap(p); // рибка чи кріт підстрибують
+    if (friend) { audio.sfx(friend.sound); spark(friend.x, friend.y - 20, 7, friend.sound === 'bubble' ? ['#ffffff', '#bfe9ff'] : ['#c9a27a', '#8d6240']); }
+    else if (state !== 'win' && state !== 'party') spark(p[0], p[1], 6, GOLD);
   }
 
   // --- час ---
@@ -380,6 +385,7 @@
     if (finger === null) idle += dt;
     bits.forEach(function (b) { b.life -= dt; b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; });
     aim(dt);
+    below.update(dt);
     flashLine = Math.max(0, flashLine - dt);
     if (flash && (flash.t -= dt) <= 0) flash = null;
     if (lv) lv.decoys.forEach(function (d) { if (d.off) d.off += dt * 4; });
@@ -782,9 +788,11 @@
     backdrop();
     if (state === 'mission' || state === 'party') { missionDraw(); sparks(); return; }
     const under = state === 'splash' || (state === 'drive' && world.y() > Math.min.apply(null, lv.platforms.map(function (f) { return f.y; })) + 60);
+    below.water(-view.ox, view.h - view.oy, view.w);
     if (under && stateT < 0.4) vehicle();
     if (trace) gateDraw();
     ground();
+    below.soil(-view.ox, view.h - view.oy, view.w, lv, theme === THEMES.night);
     finish();
     world.strokes.forEach(function (s) { road(s, line()); });
     if (flashLine > 0 && state === 'draw' && !world.strokes.length && !raw) lv.paths.forEach(function (p) { ctx.globalAlpha = Math.min(0.9, flashLine); road(p.slice(0, Math.ceil(p.length * 0.45)), line()); ctx.globalAlpha = 1; }); // зразок нового олівця
