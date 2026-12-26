@@ -51,6 +51,7 @@
   const SHADES = ['🐘', '🦒', '🐇', '🐓', '🐢', '🦆', '🐈', '🐎', '🦔', '🐬'];
   const WORDS = [['КІТ', '🐱'], ['ЛЕВ', '🦁'], ['КИТ', '🐳'], ['ДІМ', '🏠'], ['СИР', '🧀'], ['ЖУК', '🐞']];
 
+  const SHELF = 368; // полиця, на якій стоять речі за розміром
   const BUILD = missions.EXTRA;
   BUILD.paint = function (m, items, rng, round) {
     const order = { 0: 0, 6: 1, 8: 2 }[m.n % 9] || 0, thing = m.thing = THINGS[(round * 3 + order) % THINGS.length];
@@ -63,14 +64,15 @@
   };
   BUILD.sizes = function (m, items, rng, round) {
     const k = Math.min(5, 3 + round), pic = ['🎃', '🍉', '🍎', '🧸'][round % 4], step = 480 / (k - 1);
-    const places = T.shuffled(Array.from({ length: k }, function (_, i) { return 380 + i * (540 / (k - 1)); }), rng);
+    const places = T.shuffled(Array.from({ length: k }, function (_, i) { return 410 + i * (490 / (k - 1)); }), rng);
+    const sizes = { 3: [142, 94, 54], 4: [142, 104, 72, 44], 5: [136, 106, 79, 56, 36] }[k]; // різниця помітна одразу
     m.icon = pic;
     for (let i = 0; i < k; i++) {
-      const size = 138 - i * (k > 4 ? 23 : 28);
-      m.homes.push({ x: 430 + i * step, y: 350, key: i, size: size });
-      items.push({ x: places[i], y: 505, key: i, pic: pic, size: size });
+      const size = sizes[i];
+      m.homes.push({ x: 430 + i * step, y: SHELF - size / 2, key: i, size: size });
+      items.push({ x: places[i], y: 492, key: i, pic: pic, size: size });
     }
-    m.wait = 6;
+    m.wait = 6; m.first = 0.8;
   };
   BUILD.shadow = function (m, items, rng, round) {
     const who = T.shuffled(SHADES, rng).slice(0, Math.min(5, 4 + round)), k = who.length, order = T.shuffled(who.map(function (_, i) { return i; }), rng);
@@ -78,7 +80,7 @@
       m.homes.push({ x: 410 + i * (520 / (k - 1)), y: 330, key: i, pic: p });
       items.push({ x: 380 + order[i] * (560 / (k - 1)), y: 508, key: i, pic: p });
     });
-    m.wait = 6;
+    m.wait = 6; m.first = 2;
   };
   BUILD.moms = function (m, items, rng, round) {
     m.windows = [[640, 185], [770, 185], [900, 185], [640, 325], [770, 325], [900, 325]];
@@ -87,7 +89,7 @@
       m.homes.push({ x: 380 + order[i] * (550 / (k - 1)), y: 500, key: i, pic: p });
       items.push({ x: at[i][0], y: at[i][1], key: i, pic: p });
     });
-    m.wait = 5;
+    m.wait = 5; m.first = 2;
   };
   BUILD.cards = function (m, items, rng, round) {
     const pairs = round ? 4 : 3, mode = round % 3, cols = pairs; // однакові; число й крапки; слово й малюнок
@@ -312,13 +314,12 @@
   };
   DRAW.sizes = function (m, k) {
     k.car(170, FLOOR, 1.8);
+    box(k, 345, SHELF, 645, 20, 8, '#8d5a2e'); box(k, 372, SHELF + 18, 16, FLOOR - SHELF - 16, 4, '#7a4a26'); box(k, 947, SHELF + 18, 16, FLOOR - SHELF - 16, 4, '#7a4a26');
     m.homes.forEach(function (h, i) {
-      const top = 350 + h.size * 0.5;
-      box(k, h.x - 52, top, 104, FLOOR - top + 4, 10, ['#ffca3a', '#8ac926', '#4fc3f7', '#ff8fab', '#b39ddb'][i]);
-      if (h.full) { pic(k, m.icon, h.x, 350 - Math.abs(Math.sin(k.t * 5 + i)) * 8, h.size); return; }
-      k.ctx.beginPath(); k.ctx.arc(h.x, 350, h.size * 0.5, 0, 7); k.ctx.fillStyle = 'rgba(255,255,255,.55)'; k.ctx.fill(); k.pen('#546e7a', 5, [12, 9]);
+      if (h.full) { pic(k, m.icon, h.x, h.y - Math.abs(Math.sin(k.t * 5 + i)) * 8, h.size); return; }
+      k.ctx.beginPath(); k.ctx.arc(h.x, h.y, h.size * 0.5, 0, 7); k.ctx.fillStyle = 'rgba(255,255,255,.55)'; k.ctx.fill(); k.pen('#546e7a', 5, [12, 9]);
     });
-    m.items.forEach(function (it) { if (!it.done) pic(k, it.pic, it.x, it.y, it === m.held ? it.size : it.size * 0.8); });
+    m.items.forEach(function (it) { if (!it.done) pic(k, it.pic, it.x, it.y, it === m.held ? it.size : it.size * 0.86); });
   };
   const dark = {}; // тіні малюємо один раз
   function shade(k, p) {

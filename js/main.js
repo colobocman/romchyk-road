@@ -750,7 +750,7 @@
       const title = mission.icon + ' ' + mission.title;
       text(title, mid(), 58, Math.min(44, view.w * 1.5 / title.length), '#fff', '#1d6fb8');
       const h = mission.finger ? null : mission.hint();
-      if (h && mission.idle > (mission.wait || (mission.order || mission.id === 'van' || mission.id === 'tractor' ? 9 : mission.id === 'police' ? 7 : lv.n < 9 ? 2.5 : 5))) {
+      if (h && mission.idle > ((!mission.count && mission.first) || mission.wait || (mission.order || mission.id === 'van' || mission.id === 'tractor' ? 9 : mission.id === 'police' ? 7 : lv.n < 9 ? 2.5 : 5))) {
         const k = Math.min(1, (t % 1.9) / 1.4);
         hand(h[0][0] + (h[1][0] - h[0][0]) * k + (mission.type === 'rub' ? Math.sin(t * 6) * 26 : 0), h[0][1] + (h[1][1] - h[0][1]) * k);
       }
