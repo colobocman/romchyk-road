@@ -52,12 +52,12 @@
       spots([[380, 370], [470, 330], [560, 280], [640, 340], [470, 400], [560, 400], [700, 390]], 7)
         .forEach(function (p) { items.push({ x: p[0], y: p[1], need: 1, r: 48 + rng() * 14 }); });
     } else if (id === 'firetruck') {
-      m.windows = [[640, 190], [770, 190], [640, 310], [770, 310], [900, 190], [900, 310]];
+      m.windows = [[640, 185], [770, 185], [640, 335], [770, 335], [900, 185], [900, 335]];
       const k = Math.min(6, 4 + round), nums = numbers(k, round, rng);
       m.order = true;
       spots(m.windows, k).forEach(function (p, i) { items.push({ x: p[0], y: p[1], need: 1.1, num: nums[i] }); });
     } else if (id === 'scooter') {
-      const k = Math.min(7, 5 + round), nums = numbers(k, round + 1, rng);
+      const k = Math.min(6, 5 + round), nums = numbers(k, round + 1, rng);
       m.order = true;
       for (let i = 0; i < k; i++) items.push({ x: 370 + i * (560 / (k - 1)), y: FLOOR - 40 - (i % 2) * 40, need: 0.8, num: nums[i], pic: FLOWERS[(i + n) % FLOWERS.length] });
     } else if (id === 'police') {
@@ -255,10 +255,10 @@
   // Табличка з числом біля вогню чи квітки.
   function tag(k, x, y, num, on, it) {
     x += it.shake ? Math.sin(k.t * 45) * 9 : 0;
-    const r = 32 + (it.blink ? Math.abs(Math.sin(k.t * 7)) * 12 : 0);
+    const r = 41 + (it.blink ? Math.abs(Math.sin(k.t * 7)) * 12 : 0);
     if (it.blink) on = true;
     k.ctx.beginPath(); k.ctx.arc(x, y, r, 0, 7); k.ctx.fillStyle = on ? '#43a047' : '#fff'; k.ctx.fill(); k.pen(on ? '#fff' : '#ff8f00', 4);
-    k.text(String(num), x, y + 2, 38, on ? '#fff' : '#263238');
+    k.text(String(num), x, y + 3, 50, on ? '#fff' : '#263238');
   }
 
   const DRAW = {
@@ -298,13 +298,13 @@
       if (m.finger && !m.done) stream(k, 330, 320, m.finger[0], m.finger[1]);
     },
     scooter: function (m, k) {
-      box(k, 320, FLOOR - 30, 660, 46, 18, '#8d5a2e');
+      box(k, 320, FLOOR - 42, 660, 70, 22, '#8d5a2e');
       m.items.forEach(function (it) {
-        const g = it.done ? 1 : 1 - it.left / it.need, h = 26 + g * 95;
+        const g = it.done ? 1 : 1 - it.left / it.need, h = 62 + g * 95;
         k.ctx.beginPath(); k.ctx.moveTo(it.x, FLOOR - 22); k.ctx.lineTo(it.x + Math.sin(k.t * 2 + it.x) * 5 * g, FLOOR - 22 - h); k.pen('#43a047', 9);
         const top = FLOOR - 22 - h;
-        if (it.done) pic(k, it.pic, it.x + Math.sin(k.t * 2 + it.x) * 5, top, 92 * (1 + Math.max(0, 0.4 - it.t)));
-        else { pic(k, '🌱', it.x, top, 46 + g * 16); tag(k, it.x, FLOOR - 6, it.num, g > 0, it); }
+        if (it.done) pic(k, it.pic, it.x + Math.sin(k.t * 2 + it.x) * 5, top, 118 * (1 + Math.max(0, 0.4 - it.t)));
+        else { pic(k, '🌱', it.x, top, 84 + g * 20); tag(k, it.x, FLOOR - 8, it.num, g > 0, it); }
       });
       k.car(170, FLOOR, 2.3);
       if (m.finger) {
