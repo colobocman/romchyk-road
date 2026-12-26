@@ -636,7 +636,7 @@
       text('?', x0 + i * step, 256, step * 0.8, '#ff9500');
     }
     lv.pick.opts.forEach(function (ch, i) {
-      const good = ch === lv.letter && idle > 9, x = optX(i), r = 48 * (good ? 1.08 + Math.sin(t * 7) * 0.08 : 1);
+      const good = ch === lv.letter && idle > (lv.soft ? 4 : 9), x = optX(i), r = 48 * (good ? 1.08 + Math.sin(t * 7) * 0.08 : 1);
       ctx.globalAlpha = picked[ch] ? 0.2 : 1;
       ctx.beginPath(); ctx.arc(x, 368, r, 0, 7); ctx.fillStyle = good ? '#43a047' : '#1e88e5'; ctx.fill(); pen('#fff', 6);
       text(ch, x, 371, 60, '#fff');
@@ -681,7 +681,7 @@
 
   function dotsDraw() {
     if (dotI === lv.dots.length) return;
-    const help = idle > 9 || fails > 0; // довго думає — правильна бульбашка підсвічується
+    const help = idle > (lv.soft ? 4 : 9) || fails > 0; // довго думає — правильна бульбашка підсвічується
     lv.dots.forEach(function (d, i) { if (d.lit && i) { ctx.beginPath(); ctx.moveTo(lv.dots[i - 1].x, lv.dots[i - 1].y); ctx.lineTo(d.x, d.y); pen('#ffd000', 10); } });
     lv.decoys.concat(lv.dots).forEach(function (d) {
       if (d.col < dotI && !d.lit || d.off > 1) return;
@@ -751,7 +751,7 @@
       const title = mission.icon + ' ' + mission.title;
       text(title, mid(), 58, Math.min(44, view.w * 1.5 / title.length), '#fff', '#1d6fb8');
       const h = mission.finger ? null : mission.hint();
-      if (h && mission.idle > ((!mission.count && mission.first) || mission.wait || (mission.order || mission.id === 'van' || mission.id === 'tractor' ? 9 : mission.id === 'police' ? 7 : lv.n < 9 ? 2.5 : 5))) {
+      if (h && mission.idle > ((!mission.count && mission.first) || mission.wait || (mission.order || mission.id === 'van' || mission.id === 'tractor' ? 9 : mission.id === 'police' ? 7 : lv.n < 9 ? 2.5 : 5)) * (lv.soft ? 0.5 : 1)) {
         const k = Math.min(1, (t % 1.9) / 1.4);
         hand(h[0][0] + (h[1][0] - h[0][0]) * k + (mission.type === 'rub' ? Math.sin(t * 6) * 26 : 0), h[0][1] + (h[1][1] - h[0][1]) * k);
       }
@@ -763,12 +763,12 @@
     const some = world.strokes.length > 0, left = openGaps();
     if (some && fails < 2 && !left.length) return;
     if (lv.dots.length) {
-      if (dotI >= lv.dots.length || idle < (lv.dots[dotI].open ? 11 : 2)) return;
+      if (dotI >= lv.dots.length || idle < (lv.dots[dotI].open ? (lv.soft ? 5 : 11) : 2)) return;
       const from = dotI ? lv.dots[dotI - 1] : { x: lv.platforms[0].x1 - 10, y: lv.platforms[0].y }, to = lv.dots[dotI], k = (t * 0.8) % 1;
       hand(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k);
       return;
     }
-    if (fails < 2 && zaps < 3 && idle < (some ? 4 : lv.n === 0 ? 2.5 : 9)) return; // спершу хай придумає сам
+    if (!lv.soft && fails < 2 && zaps < 3 && idle < (some ? 4 : lv.n === 0 ? 2.5 : 9)) return; // спершу хай придумає сам
     const show = some && left.length ? left : lv.paths; // ще не з'єднані прірви
     show.forEach(function (p) { ctx.globalAlpha = 0.75; poly(p); pen('#ffffff', 9, [16, 14]); ctx.globalAlpha = 1; });
     if (some && !left.length) return;

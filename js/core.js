@@ -234,10 +234,10 @@
   }
   // Розставити колонки над прірвою й провести дорогу через правильні бульбашки.
   // Те, що дано від початку, видно на картці; бульбашкою лишаємо тільки останнє дане. Колонок не більш як чотири.
-  function trim(lv, cols) {
+  function trim(lv, cols, most) {
     let k = 0;
     while (k < cols.length && !cols[k].wrong.length) k++;
-    k = Math.max(k - 1, cols.length - 4, 0);
+    k = Math.max(k - 1, cols.length - most, 0);
     lv.lead = cols.slice(0, k).map(function (c) { return c.v; });
     return cols.slice(k);
   }
@@ -268,33 +268,36 @@
     const round = Math.floor(n / KINDS.length), lap = Math.max(0, round - (ease || 0)), grow = Math.min(1, Math.max(0, n - (ease || 0) * KINDS.length) / 50);
     const rng = rngOf(n), kind = n % KINDS.length === 9 && round % 2 ? 'row' : KINDS[n % KINDS.length];
     const between = function (a, b) { return a + (b - a) * rng(); };
-    const lv = { n: n, lap: lap, kind: kind, land: kind, theme: core.THEMES[n % core.THEMES.length], car: core.CARS[n % core.CARS.length], stars: [], dots: [], decoys: [], clouds: [], letter: null, pick: null, word: null, paths: [] };
+    const soft = (ease || 0) > round; // легше від найпершого кола: менше бульбашок і хмар, коротша прірва
+    const lv = { n: n, lap: lap, soft: soft, kind: kind, land: kind, theme: core.THEMES[n % core.THEMES.length], car: core.CARS[n % core.CARS.length], stars: [], dots: [], decoys: [], clouds: [], letter: null, pick: null, word: null, paths: [] };
     const banks = function (a, b, y0, y1) { lv.platforms = [{ x0: -900, x1: a, y: y0 }, { x0: b, x1: W + 900, y: y1 }]; };
     const cloud = function (x, over) { // over — пройти над хмарою, інакше під нею
       const y = over ? 392 : 288;
       lv.clouds.push({ x: x, y: y, r: CLOUD, over: over });
       return [x, over ? y - 82 : y + 88];
     };
+    const mild = [[500, 330]]; // замість хмари — просто пологий місток
     const make = { steps: stepCols, sums: sumCols, pairs: pairCols, read: readCols, row: rowCols }[kind];
     if (kind === 'spell') { const w = round * 2 + (n % KINDS.length > 1 ? 1 : 0); lv.word = core.WORDS[w < core.WORDS.length ? w : 4 + (w * 7) % (core.WORDS.length - 4)]; }
     if (make || lv.word) {
       lv.ask = kind === 'sums' || kind === 'pairs' || kind === 'read'; // у кожної колонки своє запитання
-      const all = lv.word ? wordCols(lv.word, lap, rng) : make(kind === 'steps' || kind === 'row' ? lap >> 1 : lap, rng);
+      const all = lv.word ? wordCols(lv.word, lap, rng) : make(kind === 'steps' || kind === 'row' ? lap >> 1 : lap, rng).slice(0, soft && lv.ask ? 2 : 9);
       if (tall) all.forEach(function (c) { c.wrong = c.wrong.slice(0, 1); }); // вертикальний телефон: дві відповіді, зате великі
-      const cols = trim(lv, all), half = (cols.length + 1) * 50;
+      const cols = trim(lv, all, soft ? 2 : 4), half = (cols.length + 1) * 50;
       banks(500 - half, 500 + half, 390, 390);
       place(lv, cols, rng);
       return lv;
     }
     if (kind === 'storm') {
-      const count = 1 + Math.min(2, Math.floor(lap / 2) + (lap % 2)), g = count > 2 ? 500 : 340 + 70 * (count - 1) + 40 * grow;
+      const count = 1 + Math.min(2, Math.floor(lap / 2) + (lap % 2)), g = soft ? 260 : count > 2 ? 500 : 340 + 70 * (count - 1) + 40 * grow;
       const a = 500 - g / 2, b = 500 + g / 2, up = rng() < 0.6;
       banks(a, b, 390, 390 - Math.round(between(0, 30)));
       const through = [];
-      for (let i = 0; i < count; i++) through.push(cloud(a + g * (i + 1) / (count + 1), lap === 0 || (i % 2 === 0) === up));
+      if (soft) through.push(mild[0]);
+      else for (let i = 0; i < count; i++) through.push(cloud(a + g * (i + 1) / (count + 1), lap === 0 || (i % 2 === 0) === up));
       lv.paths = [way(lv.platforms[0], lv.platforms[1], through)];
     } else if (kind === 'cave') { // олівці стирчать знизу й згори: провести лінію між ними
-      const count = Math.min(4, 2 + lap), a = 500 - 70 * (count + 1) + 25, b = 500 + 70 * (count + 1) - 25, through = [];
+      const count = soft ? 1 : Math.min(4, 2 + lap), a = 500 - 70 * (count + 1) + 25, b = 500 + 70 * (count + 1) - 25, through = [];
       banks(a, b, 390, 390);
       for (let i = 0; i < count; i++) {
         const x = a + (b - a) * (i + 1) / (count + 1), low = i % 2 === 0, y = low ? 330 - Math.round(rng() * 12) : 262 + Math.round(rng() * 10);
@@ -306,12 +309,12 @@
       lv.letter = core.letterAt(letterIndex || 0);
       if (n % KINDS.length === 2) { // стрімкий підйом
         lv.land = 'hill';
-        banks(300 - 40 * grow, 700 + 30 * grow, 430, 430 - Math.round(130 + 60 * grow + between(0, 20)));
+        banks(300 - 40 * grow, 700 + 30 * grow, 430, 430 - Math.round((soft ? 70 : 130) + 60 * grow + between(0, 20)));
         lv.paths = [way(lv.platforms[0], lv.platforms[1], [])];
       } else {
         lv.land = 'gap';
         banks(330, 670, 390, 390 - Math.round(between(0, 40)));
-        lv.paths = [way(lv.platforms[0], lv.platforms[1], [cloud(500, rng() < 0.7)])];
+        lv.paths = [way(lv.platforms[0], lv.platforms[1], soft ? mild : [cloud(500, rng() < 0.7)])];
       }
       let fit = core.WORDS.filter(function (w) { return w[0].indexOf(lv.letter) >= 0; });
       if (round < 2) { const own = fit.filter(function (w) { return core.WORDS.indexOf(w) < 4; }); if (own.length) fit = own; } // спершу лише мама, тато, баба, Ромчик
@@ -331,7 +334,7 @@
       }
       for (let i = 1; i < lv.platforms.length; i++) {
         const p = lv.platforms[i - 1], q = lv.platforms[i];
-        lv.paths.push(way(p, q, lv.land === 'island' && (i === 1 || lap > 2) ? [cloud((p.x1 + q.x0) / 2, true)] : [[(p.x1 + q.x0) / 2, (p.y + q.y) / 2 - 14]]));
+        lv.paths.push(way(p, q, lv.land === 'island' && !soft && (i === 1 || lap > 2) ? [cloud((p.x1 + q.x0) / 2, true)] : [[(p.x1 + q.x0) / 2, (p.y + q.y) / 2 - 14]]));
       }
     }
     const each = lv.paths.length > 1 && lv.land !== 'twin' ? 2 : 1;
@@ -554,7 +557,7 @@
   // Рівень скінчено, miss — скільки разів не вийшло. Важко — далі на коло легше; два легкі рівні підряд — повертаємось.
   // Вид рівня, світ і машина йдуть далі, хоч як складно.
   core.adapt = function (p, miss) {
-    if (miss >= 3) { p.ease = Math.min(3, p.ease + 1, Math.floor(p.level / KINDS.length)); p.calm = 0; }
+    if (miss >= 3) { p.ease = Math.min(3, p.ease + 1, Math.floor(p.level / KINDS.length) + 1); p.calm = 0; }
     else if (miss > 1) p.calm = 0;
     else if (++p.calm > 1) { p.ease = Math.max(0, p.ease - 1); p.calm = 0; }
     return p.ease;

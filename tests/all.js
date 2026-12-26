@@ -250,7 +250,15 @@ check('місії: той самий рівень — та сама місія',
   const p = core.load('{"level":40}');
   check('важко — на коло легше, не більш як на три', [5, 9, 3, 4].map((m) => core.adapt(p, m)).join() === '1,2,3,3');
   check('два легкі рівні — повертаємось', [0, 1, 0, 2, 0, 0].map((m) => core.adapt(p, m)).join() === '3,2,2,2,2,1');
-  check('на першому колі легшати нема куди', core.adapt(core.load('{"level":5}'), 9) === 0);
+  check('на першому колі теж легшає, один раз', [9, 9].map(((q) => (m) => core.adapt(q, m))(core.load('{"level":5}'))).join() === '1,1');
+  for (let n = 0; n < 11; n++) {
+    const a = core.makeLevel(n, 1, true, 0), b = core.makeLevel(n, 1, true, 1), w = core.createWorld(b);
+    check('перше коло, легше ' + n + ' ' + b.kind, b.soft && !a.soft && b.clouds.length <= a.clouds.length && b.dots.length <= 2 && (b.kind === a.kind) && b.clouds.length < 2);
+    b.paths.forEach((p) => w.addStroke(p)); w.go();
+    let ev = null;
+    for (let i = 0; i < 60 * 30 && !ev; i++) { const e = w.update(1 / 60); if (e === 'win' || e === 'fall' || e === 'stuck') ev = e; }
+    check('перше коло, легше: проїжджається ' + n + ' ' + ev, ev === 'win' && b.stars.length >= (b.dots.length ? 1 : 3) && !core.zapped(b, [].concat(...b.paths), 0));
+  }
   check('легшання зберігається', core.load(JSON.stringify(p)).ease === 1);
   for (let n = 11; n < 60; n++) {
     const a = core.makeLevel(n, 3, false, 0), b = core.makeLevel(n, 3, false, 2);
