@@ -9,7 +9,7 @@ new = json.load(open('../romchyk-racing/tools/voice/extra.json', encoding='utf-8
 core, main, missions = [open('js/' + f, encoding='utf-8').read() for f in ('core.js', 'main.js', 'missions.js')]
 words = re.findall(r"\['([А-ЯІЇЄҐ]+)', '[^']+'(?:, ('[^']*'))?\]", core[core.index('core.WORDS'):core.index('core.wordKey')])
 keys = list('АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЮЯЬ') + [f'{i}!' for i in range(1, 11)] + [f'{i}?' for i in range(1, 10)] + [
-    f'{i} плюс' for i in range(1, 10)] + [f'{i} мінус' for i in range(2, 11)] + ['Скільки буде', 'Це буква', 'Це'] + [
+    f'{i} плюс' for i in range(1, 10)] + [f'{i} мінус' for i in range(2, 11)] + ['Скільки буде', 'Це буква', 'Це', 'Знайди пару!'] + [
     w[0] + w[1:].lower() + '!' if not k else k.strip("'") for w, k in words if k != "''"] + re.findall(r"'([А-ЯІЇЄҐ][а-яіїєґ]+ хоче\.\.\.)'", core) + re.findall(r"label: '([^']+)'", core) + re.findall(r"title: '([^']+)'", missions)
 keys += re.findall(r"'([А-ЯІЇЄҐ][а-яіїєґ ][^']*(?:!|\?|\.\.\.))'", main)
 SAME = {'Мотоцикл': 'Мотоцикл!', 'Чорний бус': 'Чорний бус!', 'Самокат': 'Самокат!'}  # записано лише зі знаком оклику

@@ -83,6 +83,7 @@ for (let n = 0; n < 200; n++) {
   lv.dots.forEach((d, i) => { check('влучання ' + n, core.touchDot(lv, i, d.x, d.y).good === d); cols(lv)[i].slice(1).forEach((q) => check('хибна ' + n, core.touchDot(lv, i, q.x, q.y).bad === q)); });
   if (lv.kind === 'steps') check('ряд чисел ' + n, nums.every((v, i) => v >= 1 && v <= (lv.lap % 6 === 5 ? 25 : 10) && (!i || v - nums[i - 1] === core.STEPS[lv.lap % 6])) && !lv.dots[0].open && lv.dots[1].open);
   if (lv.kind === 'spell') check('слово ' + n, lv.lead.concat(lv.dots.map((d) => d.v)).join('') === lv.word[0] && (lv.word[0].length < 5 || lv.word[0] === 'РОМЧИК'));
+  if (lv.kind === 'pairs') lv.dots.forEach((d) => d.say.forEach((k) => check('запис: ' + k, voice[k])));
   if (lv.kind === 'read') lv.dots.forEach((d) => check('картинка до слова ' + d.q, core.WORDS.find((w) => w[0] === d.q)[1] === d.v));
   if (lv.kind === 'sums') lv.dots.forEach((d) => {
     const parts = d.q.replace('?', d.v).replace('−', '-').split('=');
