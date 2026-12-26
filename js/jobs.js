@@ -7,7 +7,7 @@
   const T = missions.tools, FLOOR = missions.FLOOR, COLORS = ['#e53935', '#fdd835', '#43a047', '#1e88e5', '#ab47bc'];
 
   Object.assign(missions.LIST, {
-    paint: { type: 'trace', icon: '🖍️', title: 'А тепер ти!' },
+    paint: { type: 'trace', icon: '🖍️', title: 'Домалюй!' },
     sizes: { type: 'drag', icon: '🎃', title: 'Від більшого до меншого!' },
     shadow: { type: 'drag', icon: '🔦', title: 'Знайди пару!' },
     moms: { type: 'drag', icon: '🐣', title: 'Відвези малюка до мами!' },
